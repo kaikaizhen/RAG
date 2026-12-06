@@ -34,7 +34,8 @@ namespace RAG.Tests.Infrastructure
                 await db.Database.EnsureDeletedAsync();
                 await db.Database.EnsureCreatedAsync();
 
-                db.QaType.Add(new QaType { ID = 1, NameZh = "類別", IsActive = true });
+                // 問題種類屬於 Workspace：種子的種類在預設空間（空間 1）；其他空間要自己建立
+                db.QaType.Add(new QaType { ID = 1, NameZh = "類別", IsActive = true, SpaceID = DefaultSpace });
                 db.QaItemType.Add(new QaItemType { ID = QaItemType, QaTypeID = 1, NameZh = "細項", IsActive = true });
 
                 db.UserCache.AddRange(

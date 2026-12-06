@@ -79,3 +79,35 @@ def test_invalid_space_ids_are_rejected(model, bad):
     kwargs = {"query": "x"} if model is main.SearchRequest else {"question": "x"}
     with pytest.raises(ValidationError):
         model(space_id=1, space_ids=bad, **kwargs)
+
+
+# ---------- 種類篩選：單一或逗號分隔的多個 ----------
+
+
+def type_condition_of(flt):
+    return next((c for c in flt.must if getattr(c, "key", None) == "type"), None)
+
+
+def test_single_type_keeps_the_original_exact_match(captured):
+    main.search_knowledge(main.SearchRequest(space_id=1, query="x", type="12"))
+
+    cond = type_condition_of(captured[0])
+    assert isinstance(cond.match, main.models.MatchValue)
+    assert cond.match.value == "12"
+
+
+def test_several_types_match_any_of_them(captured):
+    main.search_knowledge(main.SearchRequest(space_id=1, space_ids=[1, 2], query="x", type="12, 15,12"))
+
+    cond = type_condition_of(captured[0])
+    assert isinstance(cond.match, main.models.MatchAny)
+    assert cond.match.any == ["12", "15"]
+
+
+def test_no_type_means_no_type_condition(captured):
+    main.search_knowledge(main.SearchRequest(space_id=1, query="x"))
+    main.search_knowledge(main.SearchRequest(space_id=1, query="x", type=" , "))
+
+    assert type_condition_of(captured[0]) is None
+    assert type_condition_of(captured[1]) is None
+

@@ -56,8 +56,16 @@ namespace RAG.Tests.Platform
         {
             var id = (await CreateAsync(SeedData.UserA, "團隊")).GetProperty("spaceID").GetInt32();
 
+            // 新空間一開始沒有任何問題種類（種類屬於 Workspace，不沿用別的空間的）；owner 先建立自己的種類與細項
+            var owner = Login(SeedData.UserA, id);
+            Assert.Equal("[]", (await owner.GetStringAsync("/api/v1/QaType")).Trim());
+            Assert.Equal(HttpStatusCode.OK, (await owner.PostAsJsonAsync("/api/v1/QaType", new { nameZh = "新空間類別" })).StatusCode);
+            var typeId = (await owner.GetFromJsonAsync<JsonElement>("/api/v1/QaType")).EnumerateArray().Single().GetProperty("id").GetInt32();
+            Assert.Equal(HttpStatusCode.OK, (await owner.PostAsJsonAsync("/api/v1/QaTypeItem", new { qaTypeID = typeId, nameZh = "新空間細項" })).StatusCode);
+            var itemId = (await owner.GetFromJsonAsync<JsonElement>("/api/v1/QaTypeItem")).EnumerateArray().Single().GetProperty("id").GetInt32();
+
             // owner 可以在新空間寫入知識
-            var write = await Login(SeedData.UserA, id).PostAsJsonAsync("/api/v1/Question", new { qaItemTypeID = SeedData.QaItemType, question = "新空間的問題", answer = "新空間的答案" });
+            var write = await Login(SeedData.UserA, id).PostAsJsonAsync("/api/v1/Question", new { qaItemTypeID = itemId, question = "新空間的問題", answer = "新空間的答案" });
             Assert.Equal(HttpStatusCode.OK, write.StatusCode);
             Assert.Single(_factory.RagGateway.Calls, c => c.Operation == "upsert" && c.SpaceId == id);
 

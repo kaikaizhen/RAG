@@ -15,7 +15,13 @@ namespace RAG.Authentication.ApiTokens
         /// <summary>查詢可使用的 Space</summary>
         public const string SpaceRead = "space.read";
 
-        public static readonly IReadOnlyList<string> All = new[] { KnowledgeSearch, InboxWrite, SpaceRead };
+        /// <summary>讀取 Workspace Markdown 筆記</summary>
+        public const string NoteRead = "note.read";
+
+        /// <summary>建立、更新、刪除 Workspace Markdown 筆記（筆記不是知識庫，不會被向量化）</summary>
+        public const string NoteWrite = "note.write";
+
+        public static readonly IReadOnlyList<string> All = new[] { KnowledgeSearch, InboxWrite, SpaceRead, NoteRead, NoteWrite };
 
         public static bool IsValid(string? scope) => scope is not null && All.Contains(scope);
     }
@@ -29,6 +35,8 @@ namespace RAG.Authentication.ApiTokens
         public const string KnowledgeSearch = "ApiKnowledgeSearch";
         public const string InboxWrite = "ApiInboxWrite";
         public const string SpaceRead = "ApiSpaceRead";
+        public const string NoteRead = "ApiNoteRead";
+        public const string NoteWrite = "ApiNoteWrite";
     }
 
     public static class ApiTokenClaims

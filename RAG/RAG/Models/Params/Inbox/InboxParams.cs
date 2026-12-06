@@ -28,6 +28,32 @@ namespace RAG.Models.Params.Inbox
         public string? SourceRef { get; set; }
     }
 
+    /// <summary>
+    /// 以固定識別（sourceRef）新增或更新暫存區的一題：自動更新（Hook）用
+    /// </summary>
+    public class UpsertDraftBySourceParam
+    {
+        /// <summary>
+        /// 這一題在來源端的固定識別（例如「repo:OrderService.Submit:limit」）。同一把權杖用同一個識別再送，就是更新同一題
+        /// </summary>
+        [Required, StringLength(500, MinimumLength = 1)]
+        public required string SourceRef { get; set; }
+
+        [Required, StringLength(500, MinimumLength = 1)]
+        public required string Question { get; set; }
+
+        [Required, StringLength(20000, MinimumLength = 1)]
+        public required string Answer { get; set; }
+
+        public int? QaItemTypeID { get; set; }
+
+        /// <summary>
+        /// 這一題整理自哪一篇筆記（筆記的 sourceKey）；找不到那篇筆記回 404
+        /// </summary>
+        [StringLength(200)]
+        public string? NoteSourceKey { get; set; }
+    }
+
     public class UpdateDraftParam
     {
         [Required, StringLength(500, MinimumLength = 1)]
@@ -37,6 +63,12 @@ namespace RAG.Models.Params.Inbox
         public required string Answer { get; set; }
 
         public int? QaItemTypeID { get; set; }
+
+        /// <summary>
+        /// 你讀到的版本（選填，舊的呼叫端可不帶）。有帶且與目前版本不同時回 409，避免蓋掉較新的修改
+        /// </summary>
+        [StringLength(32)]
+        public string? Version { get; set; }
     }
 
     public class AcceptDraftParam

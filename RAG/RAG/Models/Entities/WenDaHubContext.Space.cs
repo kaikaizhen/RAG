@@ -22,6 +22,17 @@ public partial class WenDaHubContext
         modelBuilder.Entity<ChatLog>().Property(e => e.Answer).UseCollation("utf8mb4_unicode_ci");
         modelBuilder.Entity<QaItemType>().Property(e => e.NameZh).UseCollation("utf8mb4_unicode_ci");
 
+        // 問題種類屬於 Workspace：每個空間自己的一份
+        modelBuilder.Entity<QaType>(entity =>
+        {
+            entity.Property(e => e.SpaceID).HasColumnType("int(11)");
+            entity.HasIndex(e => e.SpaceID, "ix_qatype_space");
+            entity.HasOne(d => d.Space).WithMany()
+                .HasForeignKey(d => d.SpaceID)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("fk_qatype_space");
+        });
+
         modelBuilder.Entity<Space>(entity =>
         {
             entity.HasKey(e => e.ID).HasName("PRIMARY");

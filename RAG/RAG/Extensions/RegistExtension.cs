@@ -4,6 +4,7 @@ using RAG.Authentication;
 using RAG.Commons.Options;
 using RAG.Context;
 using RAG.Inbox;
+using RAG.Notes;
 using RAG.Models.Entities;
 using RAG.Repositories;
 using RAG.Repositories.Interfaces;
@@ -36,7 +37,8 @@ namespace RAG.Extensions
                     .AddNumericSchemaNormalization()
                     .AddNativeJwtAuthentication(configuration)
                     .AddRegistration(configuration)
-                    .AddInbox()
+                    .AddInbox(configuration)
+                    .AddNotes()
                     .AddSpaceManagement(configuration)
                     .AddWebhooks(configuration)
                     .AddSpaceRuntime()

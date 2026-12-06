@@ -63,7 +63,7 @@ namespace RAG.Services
         public async Task<int> CreateAsync(CreateQuestionDto dto)
         {
             var context = RequirePermission(SpacePermissions.KnowledgeWrite);
-            var qaTypeId = await GetQaTypeIdAsync(dto.QaItemTypeID);
+            var qaTypeId = await GetQaTypeIdAsync(dto.QaItemTypeID, context.Space.SpaceId);
             var scope = _ragScopeFactory.Create(context);
 
             var entity = _mapper.Map<Questions>(dto);
@@ -95,7 +95,7 @@ namespace RAG.Services
         {
             var context = RequirePermission(SpacePermissions.KnowledgeWrite);
             var question = await _questionsRepo.GetByIdAsync(dto.ID, context.Space.UserId, context.Space.SpaceId) ?? throw new HttpException(HttpStatusCode.NotFound,"查無問題");
-            var qaTypeId = await GetQaTypeIdAsync(dto.QaItemTypeID);
+            var qaTypeId = await GetQaTypeIdAsync(dto.QaItemTypeID, context.Space.SpaceId);
 
             var entity = _mapper.Map<Questions>(dto);
             entity.UserID = question.UserID;
@@ -142,9 +142,10 @@ namespace RAG.Services
             return KnowledgeStatus.IsValid(status) ? status : throw new HttpException(HttpStatusCode.BadRequest, "不支援的知識狀態");
         }
 
-        private async Task<int> GetQaTypeIdAsync(int qaItemTypeId)
+        private async Task<int> GetQaTypeIdAsync(int qaItemTypeId, int spaceId)
         {
-            var item = await _qaTypeItemRepo.GetByIdAsync(qaItemTypeId) ?? throw new HttpException(HttpStatusCode.BadRequest, "查無此問題種類細項");
+            // 只認這個 Workspace 自己的種類細項；別的空間的視為不存在
+            var item = await _qaTypeItemRepo.GetByIdAsync(qaItemTypeId, spaceId) ?? throw new HttpException(HttpStatusCode.BadRequest, "查無此問題種類細項");
             return item.QaTypeID;
         }
 
