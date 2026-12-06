@@ -72,7 +72,7 @@ export default function HistoryPage() {
       <h1 className="mb-5 hidden text-2xl font-bold md:block">歷史對話</h1>
 
       {error && (
-        <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+        <p role="alert" className="mb-4 rounded-lg border border-red-200 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300">
           {error}
         </p>
       )}

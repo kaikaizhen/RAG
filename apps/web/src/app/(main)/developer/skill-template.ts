@@ -29,21 +29,45 @@ curl -s -X POST "${baseUrl}/api/v1/Knowledge/search" \\
 - status 為 Grounded 才能當依據回答；Insufficient 時不要編造，直接告訴我知識庫裡沒有。
 - evidence 裡 status 為 Stale / Inferred 的內容可信度較低，回答時要註明。
 
-## 把知識放進暫存區
+## 暫存區：筆記與問題（兩種用法）
 
-需要權限 inbox.write。**只能放進暫存區**，我會在網站上審查，接受後才會寫入知識庫。
+權杖**只能放進暫存區**：我會在網站審查，接受後才會成為知識；筆記的暫存版本我儲存或套用後才會成為正式版。權杖永遠碰不到正式知識庫，也刪不了筆記本身。
+需要權限：筆記 note.read + note.write，問題 inbox.write。
 
-\`\`\`bash
-curl -s -X POST "${baseUrl}/api/v1/Inbox" \\
-  -H "Authorization: Bearer $RAG_TOKEN" -H "Content-Type: application/json" \\
-  -d '{"question":"<問題，500 字內>","answer":"<答案，Markdown，2 萬字內>","sourceRef":"<來源的編號或網址（選用）>"}'
-\`\`\`
-
-規則：
+規則（兩種用法都一樣）：
 1. 只整理「通用、可重複使用」的知識或常見問題；不要放密碼、金鑰、個資、公司機密。
 2. 問題要寫成別人會怎麼問，答案要自己讀得懂（不要依賴對話上下文）。
 3. 放進去之前先搜尋，已經有的就不要重複。
-4. 放進暫存區前先給我看內容，我同意再送。
-5. 送出後告訴我：已放進暫存區，請到「暫存區」頁面審查。
+4. 用固定的識別（sourceKey / sourceRef）：同一份再送就是**更新**，不會重複新增；筆記只會有一份暫存版本。
+
+### A. 背景模式（建議）：Hook 自動同步，不打擾我
+
+Claude Code 的 Hook 在每次回合結束（Stop）時，偵測到權杖（環境變數 RAG_TOKEN）就自己把待送出資料夾的檔案送出，**不需要告訴我、也不需要我確認**；沒有權杖就什麼都不做。權杖只給 Hook 讀，模型不讀、不印。
+模型只負責把檔案放進待送出資料夾（例如 rag-outbox/）：
+
+- notes/<名稱>.md：檔頭 sourceKey（必填）、title、tags、folder，後面是 Markdown 內文 → 新增或更新筆記
+- qa/<名稱>.json：{"question","answer","sourceRef","noteSourceKey"}（noteSourceKey 指向整理自哪篇筆記）→ 新增或更新暫存問題
+- delete/<名稱>.json：[{"qa":"<sourceRef>"},{"note":"<sourceKey>"}] → 撤回自己放的暫存問題／暫存筆記版本
+
+Hook 對應的 API（都帶 \`Authorization: Bearer $RAG_TOKEN\`，可加 \`X-Space-Id\`）：
+
+| 動作 | API |
+|---|---|
+| 新增／更新筆記 | PUT ${baseUrl}/api/v1/Note/by-source，body：{"sourceKey","title","content","tags":[],"folderPath"} |
+| 新增／更新暫存問題 | PUT ${baseUrl}/api/v1/Inbox/by-source，body：{"sourceRef","question","answer","noteSourceKey"} |
+| 撤回暫存問題 | DELETE ${baseUrl}/api/v1/Inbox/by-source?ref=<sourceRef> |
+| 撤回筆記暫存版本 | DELETE ${baseUrl}/api/v1/Note/by-source/pending?key=<sourceKey> |
+
+Hook 的行為：靜默（不輸出任何東西）、只記 sent.log / errors.log（不含內容與權杖）、疑似含金鑰或密碼的檔案不送、已被我審查過的項目不再動、任何錯誤都不影響對話。範例實作在 enterprise-codebase-analysis Skill 的 hooks/rag-sync.py。
+
+### B. 手動模式（沒有 Hook 時）
+
+\`\`\`bash
+curl -s -X PUT "${baseUrl}/api/v1/Inbox/by-source" \\
+  -H "Authorization: Bearer $RAG_TOKEN" -H "Content-Type: application/json" \\
+  -d '{"sourceRef":"<固定識別，例如來源網址>","question":"<問題，500 字內>","answer":"<答案，Markdown，2 萬字內>"}'
+\`\`\`
+
+手動送出前先給我看內容，我同意再送；送出後告訴我：已放進暫存區，請到「暫存區」頁面審查。
 `
 }

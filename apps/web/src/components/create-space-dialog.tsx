@@ -67,7 +67,7 @@ export function CreateSpaceDialog({ open, onOpenChange }: { open: boolean; onOpe
             <Label htmlFor="space-name">空間名稱</Label>
             <Input id="space-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="例如：研究筆記、團隊 A" autoFocus disabled={creating} />
             {error && (
-              <p role="alert" className="text-sm text-red-600">
+              <p role="alert" className="text-sm text-red-600 dark:text-red-300">
                 {error}
               </p>
             )}
