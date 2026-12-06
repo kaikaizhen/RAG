@@ -18,9 +18,9 @@ const EVENTS: { value: WebhookEvent; label: string }[] = [
 ]
 
 const DELIVERY_STATUS: Record<string, { label: string; className: string }> = {
-  Succeeded: { label: "已送達", className: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300" },
-  Pending: { label: "等待重試", className: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" },
-  Dead: { label: "送不出去", className: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300" },
+  Succeeded: { label: "已送達", className: "bg-green-100 dark:bg-green-500/20 text-green-800 dark:text-green-200 dark:bg-green-900/40 dark:text-green-300" },
+  Pending: { label: "等待重試", className: "bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200 dark:bg-amber-900/40 dark:text-amber-300" },
+  Dead: { label: "送不出去", className: "bg-red-100 dark:bg-red-500/20 text-red-800 dark:text-red-200 dark:bg-red-900/40 dark:text-red-300" },
 }
 
 /** 一次可以填好幾個網址：以逗號、空白或換行分隔；重複的只留一個 */
@@ -212,13 +212,13 @@ export function WebhooksSection() {
       </CardHeader>
       <CardContent className="space-y-5">
         {error && (
-          <div role="alert" className="flex items-start gap-2 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+          <div role="alert" className="flex items-start gap-2 rounded border border-red-200 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
         {notice && !error && (
-          <div role="status" className="rounded border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+          <div role="status" className="rounded border border-green-200 dark:border-green-500/40 bg-green-50 dark:bg-green-500/10 p-3 text-sm text-green-700 dark:text-green-300">
             {notice}
           </div>
         )}
@@ -251,7 +251,7 @@ export function WebhooksSection() {
             <div className="space-y-2">
               <Label htmlFor="hook-url">接收網址（https，可填多個，用逗號隔開）</Label>
               <Textarea id="hook-url" value={url} onChange={(e) => setUrl(e.target.value)} rows={2} placeholder="https://a.example.com/hook, https://b.example.com/hook" className="min-h-0 resize-none" disabled={creating} aria-invalid={!httpsOnly} />
-              {!httpsOnly && <p className="text-xs text-red-600">每個網址都要使用 https://</p>}
+              {!httpsOnly && <p className="text-xs text-red-600 dark:text-red-300">每個網址都要使用 https://</p>}
               {urls.length > 1 && httpsOnly && <p className="text-xs text-muted-foreground">會建立 {urls.length} 個 Webhook，各有自己的密鑰與送出紀錄</p>}
             </div>
           </div>
@@ -290,13 +290,13 @@ export function WebhooksSection() {
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2 font-medium">
                         {hook.name}
-                        <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${hook.isActive ? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300" : "bg-muted text-muted-foreground"}`}>
+                        <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${hook.isActive ? "bg-green-100 dark:bg-green-500/20 text-green-800 dark:text-green-200 dark:bg-green-900/40 dark:text-green-300" : "bg-muted text-muted-foreground"}`}>
                           {hook.isActive ? "啟用中" : "已停用"}
                         </span>
                       </span>
                       <span className="block break-all text-xs text-muted-foreground">{hook.url}</span>
                       <span className="block text-xs text-muted-foreground">{(hook.events ?? []).join("、")}</span>
-                      {!hook.isActive && hook.disabledReason && <span className="block text-xs text-amber-700">{hook.disabledReason}</span>}
+                      {!hook.isActive && hook.disabledReason && <span className="block text-xs text-amber-700 dark:text-amber-300">{hook.disabledReason}</span>}
                     </span>
                   </button>
                   <div className="flex shrink-0 gap-1">
@@ -329,7 +329,7 @@ export function WebhooksSection() {
                               <span className="min-w-0">
                                 <span className={`mr-2 rounded-md px-1.5 py-0.5 font-medium ${status.className}`}>{status.label}</span>
                                 <code>{delivery.event}</code> · 第 {delivery.attempts} 次 · {formatTime(delivery.createAt)}
-                                {delivery.lastError && <span className="block break-words text-red-600">{delivery.lastError}</span>}
+                                {delivery.lastError && <span className="block break-words text-red-600 dark:text-red-300">{delivery.lastError}</span>}
                                 {delivery.status === "Pending" && delivery.nextAttemptAt && <span className="block text-muted-foreground">下次重試 {formatTime(delivery.nextAttemptAt)}</span>}
                               </span>
                               {delivery.status !== "Succeeded" && (

@@ -41,6 +41,8 @@ import {
   NotebookPen,
   Inbox,
   Code2,
+  FileText,
+  FileClock,
 } from "lucide-react"
 import { notesUrl } from "@/lib/note-sources"
 import * as React from "react"
@@ -133,6 +135,8 @@ export function AppSidebar() {
   const [pendingDelete, setPendingDelete] = React.useState<ChatHistory | null>(null)
   // 暫存區待審筆數（給側邊欄的提示用）
   const [inboxCount, setInboxCount] = React.useState(0)
+  // 筆記暫存區：等待處理的自動更新版本數
+  const [notePendingCount, setNotePendingCount] = React.useState(0)
   
   React.useEffect(() => {
     const profile = getProfile()
@@ -167,9 +171,13 @@ export function AppSidebar() {
     const loadInboxCount = () => getClient().inbox.list().then((list) => setInboxCount(list.length)).catch(() => setInboxCount(0))
     loadInboxCount()
     window.addEventListener('inboxUpdated', loadInboxCount)
+    const loadNotePendingCount = () => getClient().notes.list().then((list) => setNotePendingCount(list.filter((n) => n.hasPending).length)).catch(() => setNotePendingCount(0))
+    loadNotePendingCount()
+    window.addEventListener('notePendingUpdated', loadNotePendingCount)
     const offSpace = getClient().on('space-changed', () => {
       canWriteKnowledge().then(setCanAccessSettings)
       loadInboxCount()
+      loadNotePendingCount()
       setRecentChats([])
       loadChatHistory()
       window.dispatchEvent(new CustomEvent('startNewChat'))
@@ -180,6 +188,7 @@ export function AppSidebar() {
       window.removeEventListener('userDataUpdated', handleUserDataUpdate as EventListener)
       window.removeEventListener('chatHistoryUpdated', handleChatHistoryUpdate)
       window.removeEventListener('inboxUpdated', loadInboxCount)
+      window.removeEventListener('notePendingUpdated', loadNotePendingCount)
     }
   }, [])
 
@@ -280,13 +289,34 @@ export function AppSidebar() {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="暫存區">
+                <SidebarMenuButton asChild tooltip="Q&A 暫存區">
                   <a href="/inbox">
                     <Inbox className="h-4 w-4" />
-                    <span>暫存區</span>
+                    <span>Q&amp;A 暫存區</span>
                     {inboxCount > 0 && (
                       <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={`${inboxCount} 筆待審`}>
                         {inboxCount}
+                      </span>
+                    )}
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Workspace 筆記">
+                  <a href="/notes">
+                    <FileText className="h-4 w-4" />
+                    <span>Workspace 筆記</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="筆記暫存區">
+                  <a href="/notes/pending">
+                    <FileClock className="h-4 w-4" />
+                    <span>筆記暫存區</span>
+                    {notePendingCount > 0 && (
+                      <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={`${notePendingCount} 篇待處理`}>
+                        {notePendingCount}
                       </span>
                     )}
                   </a>

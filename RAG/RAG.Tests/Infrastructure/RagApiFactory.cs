@@ -58,6 +58,8 @@ namespace RAG.Tests.Infrastructure
             builder.UseSetting("Webhooks:DispatcherEnabled", "false");
             // 測試會在短時間內建立很多空間；限流本身由專門的測試以較小的值驗證
             builder.UseSetting("SpaceManagement:CreatePerMinute", "1000");
+            // 暫存區與筆記的寫入限流：限流本身由專門的測試以較小的值驗證
+            builder.UseSetting("Inbox:WritePerMinute", "1000");
 
             builder.ConfigureServices(services =>
             {

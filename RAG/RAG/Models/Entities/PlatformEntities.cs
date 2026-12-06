@@ -95,6 +95,11 @@ public class KnowledgeDraft
 
     public int? AcceptedQuestionID { get; set; }
 
+    /// <summary>
+    /// 由哪一篇 Workspace 筆記整理出來；筆記被刪除時變成 null（草稿與已索引內容都不受影響）
+    /// </summary>
+    public int? NoteID { get; set; }
+
     public DateTime CreateAt { get; set; }
 
     public DateTime? ReviewedAt { get; set; }
@@ -107,6 +112,178 @@ public class KnowledgeDraft
     public virtual Space Space { get; set; } = null!;
 
     public virtual UserCache User { get; set; } = null!;
+
+    public virtual WorkspaceNote? Note { get; set; }
+}
+
+/// <summary>
+/// Workspace（Space）內的 Markdown 筆記：只存原文，不會被向量化，也不是知識庫。
+/// 要成為可檢索的知識，必須由使用者從筆記建立 Q&amp;A 草稿，再明確按下加入向量索引。
+/// </summary>
+public class WorkspaceNote
+{
+    public int ID { get; set; }
+
+    public int SpaceID { get; set; }
+
+    /// <summary>
+    /// 建立者；筆記屬於 Space，有該 Space 權限的成員都能讀寫
+    /// </summary>
+    public int UserID { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Markdown 原文，一字不改（保留換行與縮排）
+    /// </summary>
+    public string Content { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 呼叫端自訂的固定識別（例如 skill 專案路徑）；同一個 Space 內唯一，改標題也找得到同一篇
+    /// </summary>
+    public string? SourceKey { get; set; }
+
+    /// <summary>
+    /// 標題與內文的 SHA-256，用於避免同一份內容重送後產生第二篇
+    /// </summary>
+    public string ContentHash { get; set; } = string.Empty;
+
+    public DateTime CreateAt { get; set; }
+
+    public DateTime UpdateAt { get; set; }
+
+    /// <summary>
+    /// 所在的資料夾（像書籤：一篇筆記放在一個資料夾裡）；null 表示在最上層。資料夾被刪除時筆記會移到上一層，不會被刪除
+    /// </summary>
+    public int? FolderID { get; set; }
+
+    /// <summary>
+    /// 正式版號：建立時為 1，只有使用者儲存（或套用暫存版本）時才加 1。自動更新（Hook）不會改變它
+    /// </summary>
+    public int Revision { get; set; } = 1;
+
+    /// <summary>
+    /// 樂觀並行控制（正式版）：每次正式變更換新值；使用者儲存必須帶上讀到的版本，過期的版本會得到 409。
+    /// 暫存版本的寫入不會改變它，所以自動更新永遠不會讓使用者的儲存失敗
+    /// </summary>
+    public string Version { get; set; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    /// 暫存版本的標題；null 表示目前沒有暫存版本。每篇筆記最多一份，再次自動更新是覆寫，不是新增
+    /// </summary>
+    public string? PendingTitle { get; set; }
+
+    public string? PendingContent { get; set; }
+
+    /// <summary>
+    /// 寫入暫存版本的來源：權杖名稱，或 web
+    /// </summary>
+    public string? PendingSource { get; set; }
+
+    /// <summary>
+    /// 寫入暫存版本時，正式版號是多少（正式版之後被使用者改過，這個數字會落後於 Revision）
+    /// </summary>
+    public int? PendingBaseRevision { get; set; }
+
+    /// <summary>
+    /// 暫存版本被覆寫的次數（套用或捨棄後歸零）；讓自動更新的呼叫端與使用者看得出它更新過幾次
+    /// </summary>
+    public int PendingSequence { get; set; }
+
+    public DateTime? PendingUpdateAt { get; set; }
+
+    public virtual Space Space { get; set; } = null!;
+
+    public virtual UserCache User { get; set; } = null!;
+}
+
+/// <summary>
+/// 筆記資料夾：每個 Space 一棵樹，資料夾裡可以再有資料夾（深度有上限）。
+/// 同一個上層底下的名稱不重複（不分大小寫）
+/// </summary>
+public class NoteFolder
+{
+    public int ID { get; set; }
+
+    public int SpaceID { get; set; }
+
+    /// <summary>
+    /// 上層資料夾；null 表示在最上層
+    /// </summary>
+    public int? ParentID { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public DateTime CreateAt { get; set; }
+
+    public virtual Space Space { get; set; } = null!;
+}
+
+/// <summary>
+/// 筆記標籤（像 Notion 的多選屬性、或書籤的分類，例如「後端」「前端」）：屬於 Space，名稱在 Space 內唯一（不分大小寫）。
+/// 打字即可建立，一篇筆記可以有多個標籤
+/// </summary>
+public class NoteTag
+{
+    public int ID { get; set; }
+
+    public int SpaceID { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 顯示顏色（預先定義的名稱，例如 blue、green）；null 表示預設色
+    /// </summary>
+    public string? Color { get; set; }
+
+    public DateTime CreateAt { get; set; }
+
+    public virtual Space Space { get; set; } = null!;
+}
+
+public class NoteTagLink
+{
+    public int NoteID { get; set; }
+
+    public int TagID { get; set; }
+
+    public virtual WorkspaceNote Note { get; set; } = null!;
+
+    public virtual NoteTag Tag { get; set; } = null!;
+}
+
+/// <summary>
+/// 內文裡的筆記引用（<c>[[#12|顯示文字]]</c>）：來源筆記引用了目標筆記。由儲存正式內容時依內文重新計算，
+/// 用來顯示「引用了誰」與「被誰引用」（反向連結）
+/// </summary>
+public class NoteLink
+{
+    public int SourceNoteID { get; set; }
+
+    public int TargetNoteID { get; set; }
+
+    public DateTime CreateAt { get; set; }
+
+    public virtual WorkspaceNote Source { get; set; } = null!;
+
+    public virtual WorkspaceNote Target { get; set; } = null!;
+}
+
+/// <summary>
+/// 筆記關聯（像 Notion 的雙向 Relation）：兩篇筆記互相關聯，各自都看得到對方。
+/// 一組關係只存一列，編號小的放 <see cref="NoteLowID"/>，所以 A→B 與 B→A 是同一筆，不會重複
+/// </summary>
+public class NoteRelation
+{
+    public int NoteLowID { get; set; }
+
+    public int NoteHighID { get; set; }
+
+    public DateTime CreateAt { get; set; }
+
+    public virtual WorkspaceNote NoteLow { get; set; } = null!;
+
+    public virtual WorkspaceNote NoteHigh { get; set; } = null!;
 }
 
 public static class DeliveryStatus

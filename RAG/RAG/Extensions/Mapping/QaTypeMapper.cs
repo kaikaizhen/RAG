@@ -14,6 +14,7 @@ namespace RAG.Extensions.Mapping
             #region Get
             CreateMap<QaType, GetQaTypeDto>();
             CreateMap<GetQaTypeDto, GetQaTypeVM>();
+            CreateMap<GetReadableQaTypeDto, GetReadableQaTypeVM>();
             #endregion
 
             #region Create

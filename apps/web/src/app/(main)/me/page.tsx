@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { BookOpen, Code2, ListChecks, LogOut, Moon, Palette, Plus, User, Users } from "lucide-react"
+import { BookOpen, Code2, FileClock, Inbox, ListChecks, LogOut, Moon, Palette, Plus, User, Users } from "lucide-react"
 import type { Space } from "@rag/client-sdk"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,7 @@ import { ThemeColorPicker } from "@/components/theme-color-picker"
 import { CreateSpaceDialog, SPACES_UPDATED_EVENT } from "@/components/create-space-dialog"
 import { useTheme } from "@/contexts/theme-context"
 import { canWriteKnowledge, getClient, getProfile, signOut } from "@/lib/rag"
+import { usePendingCounts } from "@/lib/use-pending-counts"
 import { cn } from "@/lib/utils"
 
 /**
@@ -24,6 +25,7 @@ export default function MePage() {
   const [canManage, setCanManage] = React.useState(false)
   const [showColors, setShowColors] = React.useState(false)
   const [creatingSpace, setCreatingSpace] = React.useState(false)
+  const pending = usePendingCounts()
 
   React.useEffect(() => {
     const rag = getClient()
@@ -64,6 +66,22 @@ export default function MePage() {
               <AvatarFallback>{name.charAt(0)}</AvatarFallback>
             </Avatar>
           }
+        />
+      </MobileGroup>
+
+      {/* 暫存區獨立一個區塊：自動送來、還沒進知識庫的 Q&A，和自動更新、還沒成為正式版的筆記 */}
+      <MobileGroup label="暫存區">
+        <MobileRow
+          href="/inbox"
+          icon={<Inbox className="h-5 w-5" />}
+          label="Q&A 暫存區"
+          value={pending.inbox > 0 ? `${pending.inbox} 題待審` : "沒有待審"}
+        />
+        <MobileRow
+          href="/notes/pending"
+          icon={<FileClock className="h-5 w-5" />}
+          label="筆記暫存區"
+          value={pending.notes > 0 ? `${pending.notes} 篇待處理` : "沒有待處理"}
         />
       </MobileGroup>
 

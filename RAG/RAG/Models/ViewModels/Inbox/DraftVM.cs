@@ -29,6 +29,16 @@ namespace RAG.Models.ViewModels.Inbox
         /// </summary>
         public int? AcceptedQuestionID { get; set; }
 
+        /// <summary>
+        /// 來源筆記；筆記被刪除後為 null
+        /// </summary>
+        public int? NoteID { get; set; }
+
+        /// <summary>
+        /// 修改時帶回來的版本；版本不同代表草稿已被改過，會得到 409
+        /// </summary>
+        public string Version { get; set; } = string.Empty;
+
         public DateTime CreateAt { get; set; }
 
         public DateTime? ReviewedAt { get; set; }

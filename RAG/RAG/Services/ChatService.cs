@@ -59,7 +59,7 @@ namespace RAG.Services
             // 預設只搜尋目前 Space 的知識；scope=all 時涵蓋你所有可讀的 Space（範圍由伺服器依 membership 決定）。
             // 對話本身一律屬於目前的 Space
             var searched = await _scopeResolver.ResolveAsync(context, dto.Scope);
-            var chat = await _ragGateway.AskAsync(_ragScopeFactory.CreateForSearch(context, searched.SpaceIds), dto.Question, dto.Type);
+            var chat = await _ragGateway.AskAsync(_ragScopeFactory.CreateForSearch(context, searched.SpaceIds), dto.Question, RAG.Rag.TypeFilter.Normalize(dto.Type));
 
             ChatHeader chatEntity;
             if (existingChat is null)

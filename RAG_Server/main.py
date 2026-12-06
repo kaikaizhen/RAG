@@ -441,6 +441,19 @@ def process_questions_to_vector(request: QuestionListRequest):
 SHARED_ANSWER_PREFIX = "> 這段回答來自**公開知識**，不是你自己的筆記。\n\n"
 
 
+def type_condition(value: Optional[str]):
+    """種類篩選。種類屬於各自的 Workspace（編號不同），跨空間檢索可以一次指定多個：
+    逗號分隔的種類編號（例如 "12,15"）符合其中任何一個即可；只有一個編號時與過去完全相同。"""
+    if not value:
+        return None
+    values = list(dict.fromkeys(v.strip() for v in value.split(",") if v.strip()))
+    if not values:
+        return None
+    if len(values) == 1:
+        return models.FieldCondition(key="type", match=models.MatchValue(value=values[0]))
+    return models.FieldCondition(key="type", match=models.MatchAny(any=values))
+
+
 def generate_answer(request: AskRequest):
     """查詢 Qdrant 並產生回答（僅搜尋指定 Space）"""
     if not ensure_collection(EMBEDDING_DIMENSION):
@@ -449,8 +462,9 @@ def generate_answer(request: AskRequest):
     query_vector = embed_text(request.question)
 
     extra = []
-    if request.type:
-        extra.append(models.FieldCondition(key="type", match=models.MatchValue(value=request.type)))
+    type_cond = type_condition(request.type)
+    if type_cond is not None:
+        extra.append(type_cond)
 
     def search_spaces(space_ids: List[int]):
         return client.search(
@@ -526,8 +540,9 @@ def search_knowledge(request: SearchRequest):
         return {"hits": []}
 
     extra = []
-    if request.type:
-        extra.append(models.FieldCondition(key="type", match=models.MatchValue(value=request.type)))
+    type_cond = type_condition(request.type)
+    if type_cond is not None:
+        extra.append(type_cond)
 
     results = client.search(
         collection_name=COLLECTION_NAME,

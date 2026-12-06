@@ -83,6 +83,8 @@ namespace RAG.Authentication
                 AddApiPolicy(options, ApiPolicies.KnowledgeSearch, ApiTokenScopes.KnowledgeSearch);
                 AddApiPolicy(options, ApiPolicies.InboxWrite, ApiTokenScopes.InboxWrite);
                 AddApiPolicy(options, ApiPolicies.SpaceRead, ApiTokenScopes.SpaceRead);
+                AddApiPolicy(options, ApiPolicies.NoteRead, ApiTokenScopes.NoteRead);
+                AddApiPolicy(options, ApiPolicies.NoteWrite, ApiTokenScopes.NoteWrite);
 
                 // 預設所有 endpoint 需要登入；僅 Library 掛載的 OpenAPI 文件（/openapi/*，與舊的 Swagger JSON 一樣公開）例外
                 options.FallbackPolicy = new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme)

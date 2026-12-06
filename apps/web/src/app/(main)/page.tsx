@@ -6,17 +6,9 @@ import { gapHref } from "@/lib/note-sources"
 import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { ArrowDown, RotateCw, SendHorizontal, SlidersHorizontal, Square } from "lucide-react"
-import { RagApiError, type QaType } from "@rag/client-sdk"
+import { ChatScopeDialog } from "@/components/chat-scope-dialog"
+import { ArrowDown, RotateCw, SendHorizontal, SlidersHorizontal, Square, X } from "lucide-react"
+import { RagApiError, type QaType, type Space } from "@rag/client-sdk"
 import { describeError, getClient, getProfile } from "@/lib/rag"
 
 interface Message {
@@ -36,7 +28,6 @@ function isTransientError(error: unknown): boolean {
 }
 
 /** 不指定種類 = 搜尋目前 Space 的全部知識 */
-const ALL_TYPES = "all"
 
 /**
  * 檢索的空間範圍：current = 只找目前的空間；all = 我所有可讀的空間。
@@ -73,7 +64,10 @@ export default function MainPage() {
   const [messages, setMessages] = React.useState<Message[]>([])
   const [isStreaming, setIsStreaming] = React.useState<boolean>(false)
   const [currentChatId, setCurrentChatId] = React.useState<string>("")
-  const [currentTypeId, setCurrentTypeId] = React.useState<string>(ALL_TYPES)
+  // 種類可以多選（符合其中任何一個即可）；空陣列 = 全部種類
+  const [typeIds, setTypeIds] = React.useState<string[]>([])
+  const [scopeDialogOpen, setScopeDialogOpen] = React.useState(false)
+  const [spaces, setSpaces] = React.useState<Space[]>([])
   const [qaTypes, setQaTypes] = React.useState<QaType[]>([])
   const [spaceScope, setSpaceScopeState] = React.useState<SpaceScope>("current")
   const [hasManySpaces, setHasManySpaces] = React.useState<boolean>(false)
@@ -221,7 +215,7 @@ export default function MainPage() {
 
     // 只有加入多個空間時才需要「所有空間」選項
     setSpaceScopeState(readStoredScope())
-    getClient().spaces.list().then((list) => setHasManySpaces(list.length > 1)).catch(() => setHasManySpaces(false))
+    getClient().spaces.list().then((list) => { setSpaces(list); setHasManySpaces(list.length > 1) }).catch(() => { setSpaces([]); setHasManySpaces(false) })
 
     // 監聽 sidebar 事件
     const handleStartNewChat = () => {
@@ -246,9 +240,9 @@ export default function MainPage() {
     window.addEventListener('chatDeleted', handleChatDeleted)
     // 換 Space 後種類清單不同，需重新載入並回到「全部」
     const offSpace = getClient().on('space-changed', () => {
-      setCurrentTypeId(ALL_TYPES)
+      setTypeIds([])
       loadQaTypes()
-      getClient().spaces.list().then((list) => setHasManySpaces(list.length > 1)).catch(() => setHasManySpaces(false))
+      getClient().spaces.list().then((list) => { setSpaces(list); setHasManySpaces(list.length > 1) }).catch(() => { setSpaces([]); setHasManySpaces(false) })
     })
 
     return () => {
@@ -297,7 +291,8 @@ export default function MainPage() {
       let answer = ""
       const stream = getClient().chat.stream(userMessage, {
         chatId: currentChatIdRef.current || undefined,
-        type: currentTypeId === ALL_TYPES ? undefined : currentTypeId,
+        // 多個種類以逗號分隔的編號送出
+        type: typeIds.length > 0 ? typeIds.join(",") : undefined,
         scope: hasManySpaces && spaceScope === "all" ? "all" : "current",
         signal: controller.signal,
       })
@@ -325,7 +320,7 @@ export default function MainPage() {
       setIsStreaming(false)
       abortControllerRef.current = null
     }
-  }, [isStreaming, currentTypeId, spaceScope, hasManySpaces])
+  }, [isStreaming, typeIds, spaceScope, hasManySpaces])
 
   const handleSubmit = React.useCallback(async (e: React.FormEvent) => {
     e.preventDefault()
@@ -354,56 +349,46 @@ export default function MainPage() {
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`
   }, [message])
 
-  const currentTypeName =
-    currentTypeId === ALL_TYPES
-      ? "全部種類"
-      : (() => {
-          const type = qaTypes.find((t) => String(t.id) === currentTypeId)
-          return type ? type.nameZh || type.nameEn || type.nameOther || `種類 ${type.id}` : "全部種類"
-        })()
+  const effectiveScope: "current" | "all" = hasManySpaces && spaceScope === "all" ? "all" : "current"
+  const typeLabel = (id: string) => {
+    const t = qaTypes.find((x) => String(x.id) === id)
+    return t ? t.nameZh || t.nameEn || t.nameOther || `種類 ${t.id}` : `種類 ${id}`
+  }
+  // 目前生效的範圍，用一句話說明（顯示在輸入框上方與按鈕的提示）
+  const scopeSummary = `${effectiveScope === "all" ? "所有空間" : "目前空間"}・${typeIds.length === 0 ? "全部種類" : typeIds.length === 1 ? typeLabel(typeIds[0]) : `${typeIds.length} 個種類`}`
+  const isCustomScope = effectiveScope === "all" || typeIds.length > 0
+  const currentSpaceId = getClient().spaces.selected()
 
   // 輸入框：左邊圖示選擇檢索範圍、中間文字、右邊發送圖示（回答中變成停止）
   const renderInputArea = React.useMemo(() => (
     <form onSubmit={handleSubmit} className="w-full max-w-3xl">
+      {isCustomScope && (
+        <div className="mb-2 flex justify-center">
+          <span className="inline-flex max-w-full items-center gap-1 rounded-full border bg-muted/60 py-1 pl-3 pr-1 text-xs text-muted-foreground" data-testid="chat-scope-chip">
+            <button type="button" className="truncate hover:text-foreground" onClick={() => setScopeDialogOpen(true)} disabled={isStreaming}>
+              檢索範圍：{scopeSummary}
+            </button>
+            <button type="button" className="rounded-full p-1 hover:bg-background hover:text-foreground" aria-label="恢復預設檢索範圍" onClick={() => { setTypeIds([]); setSpaceScope("current") }} disabled={isStreaming}>
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        </div>
+      )}
       <div className="flex items-end gap-1.5 rounded-3xl border bg-background p-2 shadow-sm transition-shadow hover:shadow-md focus-within:shadow-md">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="relative h-10 w-10 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-              disabled={isStreaming}
-              aria-label={`檢索範圍：${currentTypeName}`}
-              title={`檢索範圍：${currentTypeName}`}
-            >
-              <SlidersHorizontal className="h-5 w-5" />
-              {(currentTypeId !== ALL_TYPES || (hasManySpaces && spaceScope === "all")) && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary ring-2 ring-background" />}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" className="min-w-48">
-            {hasManySpaces && (
-              <>
-                <DropdownMenuLabel>空間</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={spaceScope} onValueChange={(value) => setSpaceScope(value as SpaceScope)}>
-                  <DropdownMenuRadioItem value="current">目前的空間</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="all">我所有的空間</DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuLabel>種類</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuRadioGroup value={currentTypeId} onValueChange={setCurrentTypeId}>
-              <DropdownMenuRadioItem value={ALL_TYPES}>全部種類</DropdownMenuRadioItem>
-              {qaTypes.map((type) => (
-                <DropdownMenuRadioItem key={type.id} value={String(type.id)}>
-                  {type.nameZh || type.nameEn || type.nameOther || `種類 ${type.id}`}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="relative h-10 w-10 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+          disabled={isStreaming}
+          onClick={() => setScopeDialogOpen(true)}
+          aria-label={`對話設定：${scopeSummary}`}
+          title={`對話設定：${scopeSummary}`}
+          data-testid="chat-scope-button"
+        >
+          <SlidersHorizontal className="h-5 w-5" />
+          {isCustomScope && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary ring-2 ring-background" />}
+        </Button>
 
         <Textarea
           ref={inputRef}
@@ -446,7 +431,7 @@ export default function MainPage() {
         按 Enter 發送訊息，Shift + Enter 換行
       </p>
     </form>
-  ), [message, isStreaming, isMobile, handleSubmit, handleKeyDown, currentTypeId, currentTypeName, qaTypes, hasManySpaces, spaceScope, setSpaceScope])
+  ), [message, isStreaming, isMobile, handleSubmit, handleKeyDown, scopeSummary, isCustomScope, setSpaceScope])
 
   return (
     <div className="flex h-full w-full flex-col max-md:bg-background">
@@ -570,6 +555,19 @@ export default function MainPage() {
           </div>
         </div>
       )}
+      <ChatScopeDialog
+        open={scopeDialogOpen}
+        onOpenChange={setScopeDialogOpen}
+        spaces={spaces}
+        currentSpaceId={currentSpaceId}
+        currentTypes={qaTypes}
+        scope={effectiveScope}
+        typeIds={typeIds}
+        onApply={(nextScope, nextTypes) => {
+          setSpaceScope(nextScope)
+          setTypeIds(nextTypes)
+        }}
+      />
     </div>
   )
 }

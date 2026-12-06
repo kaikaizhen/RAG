@@ -85,7 +85,7 @@ export function QAList({ qaPairs, loadingQAs, onDelete, onEdit, getTypeName }: Q
                 <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 flex-shrink-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                className="h-8 w-8 flex-shrink-0 text-blue-600 dark:text-blue-300 hover:bg-blue-50 hover:text-blue-700"
                 onClick={() => onEdit(qa)}
                 title="編輯"
                 >

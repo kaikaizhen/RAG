@@ -69,7 +69,7 @@ namespace RAG.Context
 
             var spaceId = context.Space.SpaceId;
             var searched = await _scopeResolver.ResolveAsync(context, scope, cancellationToken);
-            var hits = await _ragGateway.SearchAsync(_ragScopeFactory.CreateForSearch(context, searched.SpaceIds), query, _options.SearchLimit, type, cancellationToken);
+            var hits = await _ragGateway.SearchAsync(_ragScopeFactory.CreateForSearch(context, searched.SpaceIds), query, _options.SearchLimit, RAG.Rag.TypeFilter.Normalize(type), cancellationToken);
             var spaces = searched.Spaces.ToDictionary(s => s.SpaceId);
 
             var candidates = hits
