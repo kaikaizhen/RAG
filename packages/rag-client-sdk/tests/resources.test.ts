@@ -164,6 +164,67 @@ describe('CRUD resources', () => {
     expect(server.requests[6]!.body).toEqual({ qaItemTypeID: 3 });
   });
 
+  it('notes 與 inbox.delete 走對的 method / path / body（刪除回 204 沒有內容）', async () => {
+    const note = { id: 4, spaceID: 1, title: 't', content: '# c', version: 'v1', contentLength: 3, createAt: '2026-11-09T00:00:00Z', updateAt: '2026-11-09T00:00:00Z' };
+    const draft = { id: 8, spaceID: 1, question: 'q', answer: 'a', status: 'Pending', source: 'web', noteID: 4, version: 'd1', createAt: '2026-11-09T00:00:00Z' };
+    const server = fakeServer({
+      'GET /api/v1/Note': () => ({ status: 200, body: [note] }),
+      'GET /api/v1/Note/4': () => ({ status: 200, body: note }),
+      'GET /api/v1/Note/by-source': () => ({ status: 200, body: note }),
+      'POST /api/v1/Note': () => ({ status: 201, body: note }),
+      'PUT /api/v1/Note/4': () => ({ status: 200, body: note }),
+      'PUT /api/v1/Note/by-source': () => ({ status: 200, body: note }),
+      'POST /api/v1/Note/4/pending/apply': () => ({ status: 200, body: note }),
+      'DELETE /api/v1/Note/4/pending': () => ({ status: 200, body: note }),
+      'DELETE /api/v1/Note/4': () => ({ status: 204, body: undefined }),
+      'POST /api/v1/Note/4/drafts': () => ({ status: 200, body: draft }),
+      'GET /api/v1/Note/4/drafts': () => ({ status: 200, body: [draft] }),
+      'DELETE /api/v1/Inbox/8': () => ({ status: 204, body: undefined }),
+    });
+    const client = await signedIn(server.fetch);
+
+    await client.notes.list();
+    await client.notes.get(4);
+    await client.notes.getBySource('skill/a b.md');
+    await client.notes.create({ title: 't', content: '# c', sourceKey: 'k' });
+    await client.notes.update(4, { title: 't', content: '# c', version: 'v1' });
+    await client.notes.stageBySource({ sourceKey: 'k', title: 't', content: '# c' });
+    await client.notes.applyPending(4, 'v1');
+    await client.notes.discardPending(4);
+    await client.notes.createDraft(4, { question: 'q', answer: 'a' });
+    await client.notes.drafts(4);
+    await client.notes.delete(4, 'v 1');
+    await client.inbox.delete(8, 'd1');
+
+    expect(server.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /api/v1/Note',
+      'GET /api/v1/Note/4',
+      'GET /api/v1/Note/by-source',
+      'POST /api/v1/Note',
+      'PUT /api/v1/Note/4',
+      'PUT /api/v1/Note/by-source',
+      'POST /api/v1/Note/4/pending/apply',
+      'DELETE /api/v1/Note/4/pending',
+      'POST /api/v1/Note/4/drafts',
+      'GET /api/v1/Note/4/drafts',
+      'DELETE /api/v1/Note/4',
+      'DELETE /api/v1/Inbox/8',
+    ]);
+    expect(server.requests[4]!.body).toEqual({ title: 't', content: '# c', version: 'v1' });
+  });
+
+  it('qaTypes.listReadable 走 /QaType/readable', async () => {
+    const server = fakeServer({
+      'GET /api/v1/QaType/readable': () => ({ status: 200, body: [{ id: 3, nameZh: '技術', spaceID: 2, spaceName: '團隊', isCurrentSpace: false }] }),
+    });
+    const client = await signedIn(server.fetch);
+
+    const types = await client.qaTypes.listReadable();
+
+    expect(types[0]).toMatchObject({ id: 3, spaceID: 2, spaceName: '團隊' });
+    expect(server.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['GET /api/v1/QaType/readable']);
+  });
+
   it('webhooks 走對的 method / path / body', async () => {
     const hook = { id: 3, name: 'h', url: 'https://example.com/h', events: ['draft.created'], isActive: true, consecutiveFailures: 0, createAt: '2026-11-08T00:00:00Z' };
     const delivery = { id: 9, webhookID: 3, eventID: 'e', event: 'ping', status: 'Succeeded', attempts: 1, createAt: '2026-11-08T00:00:00Z' };

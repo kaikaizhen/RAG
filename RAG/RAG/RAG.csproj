@@ -46,6 +46,7 @@
   <ItemGroup>
     <ProjectReference Include="$(LibraryRoot)src\Library\Library.csproj" />
     <ProjectReference Include="$(LibraryRoot)src\Library.Abstractions\Library.Abstractions.csproj" />
+    <ProjectReference Include="$(LibraryRoot)src\Library.Logging\Library.Logging.csproj" />
     <ProjectReference Include="..\RAG.SpaceRuntime\RAG.SpaceRuntime.csproj" />
     <ProjectReference Include="..\RAG.SkillRuntime\RAG.SkillRuntime.csproj" />
     <ProjectReference Include="..\RAG.ToolRuntime\RAG.ToolRuntime.csproj" />

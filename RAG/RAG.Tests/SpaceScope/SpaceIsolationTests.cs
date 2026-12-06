@@ -13,6 +13,8 @@ namespace RAG.Tests.SpaceScope
     {
         private const int Space1 = SeedData.DefaultSpace;
         private const int Space2 = 2;
+        // 問題種類屬於 Workspace：空間 2 有自己的種類與細項
+        private const int QaItemTypeSpace2 = 2;
         private const int UserViewer = 5;
 
         // A 在 Space 2 的資料（A 在 Space 1 的資料來自 SeedData：ChatA=10、QuestionA=31）
@@ -33,12 +35,14 @@ namespace RAG.Tests.SpaceScope
             {
                 db.UserCache.Add(new UserCache { ID = UserViewer, Account = "viewer", Password = "pv", IsActive = true, Manage = "free" });
                 db.Space.Add(new Space { ID = Space2, Key = "team-2", Name = "Team 2", IsActive = true });
+                db.QaType.Add(new QaType { ID = 2, NameZh = "空間二的類別", IsActive = true, SpaceID = Space2 });
+                db.QaItemType.Add(new QaItemType { ID = QaItemTypeSpace2, QaTypeID = 2, NameZh = "空間二的細項", IsActive = true });
                 db.AccountSpace.AddRange(
                     new AccountSpace { UserID = SeedData.UserA, SpaceID = Space2, Role = "member", IsActive = true },
                     new AccountSpace { UserID = UserViewer, SpaceID = Space1, Role = "viewer", IsActive = true, IsDefault = true });
                 db.ChatHeader.Add(new ChatHeader { ID = ChatA_Space2, Name = "chat-a-2", UserID = SeedData.UserA, SpaceID = Space2, CreateAt = DateTime.Now });
                 db.ChatLog.Add(new ChatLog { ID = 120, ChatHeaderID = ChatA_Space2, Questions = "q2", Answer = "a2" });
-                db.Questions.Add(new Questions { ID = QuestionA_Space2, QaItemTypeID = SeedData.QaItemType, UserID = SeedData.UserA, SpaceID = Space2, Question = "question-a-2", Answer = "answer-a-2", VectorID = "va2" });
+                db.Questions.Add(new Questions { ID = QuestionA_Space2, QaItemTypeID = QaItemTypeSpace2, UserID = SeedData.UserA, SpaceID = Space2, Question = "question-a-2", Answer = "answer-a-2", VectorID = "va2" });
                 await db.SaveChangesAsync();
             });
         }
@@ -149,7 +153,7 @@ namespace RAG.Tests.SpaceScope
         {
             var response = await ClientFor(SeedData.UserA, Space2).PostAsJsonAsync("/api/v1/Question", new
             {
-                QaItemTypeID = SeedData.QaItemType, Question = "new-q", Answer = "new-a", SpaceID = Space1, space_id = Space1
+                QaItemTypeID = QaItemTypeSpace2, Question = "new-q", Answer = "new-a", SpaceID = Space1, space_id = Space1
             });
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -167,7 +171,7 @@ namespace RAG.Tests.SpaceScope
         {
             var response = await ClientFor(SeedData.UserA, Space2).PutAsJsonAsync("/api/v1/Question", new
             {
-                ID = QuestionA_Space2, QaItemTypeID = SeedData.QaItemType, Question = "updated-q", Answer = "updated-a"
+                ID = QuestionA_Space2, QaItemTypeID = QaItemTypeSpace2, Question = "updated-q", Answer = "updated-a"
             });
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);

@@ -51,7 +51,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit}>
             <div className="flex flex-col gap-6">
               {error && (
-                <div className="text-sm text-red-500 bg-red-50 p-3 rounded border border-red-200">
+                <div className="text-sm text-red-500 bg-red-50 dark:bg-red-500/10 p-3 rounded border border-red-200 dark:border-red-500/40">
                   <p>{error}</p>
                   {error.includes('帳號或密碼') && (
                     <Link href="/signup" className="inline-block mt-2 text-primary hover:underline font-medium">

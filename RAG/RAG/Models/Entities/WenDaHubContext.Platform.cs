@@ -11,6 +11,18 @@ public partial class WenDaHubContext
 
     public virtual DbSet<KnowledgeDraft> KnowledgeDraft { get; set; }
 
+    public virtual DbSet<WorkspaceNote> WorkspaceNote { get; set; }
+
+    public virtual DbSet<NoteFolder> NoteFolder { get; set; }
+
+    public virtual DbSet<NoteTag> NoteTag { get; set; }
+
+    public virtual DbSet<NoteTagLink> NoteTagLink { get; set; }
+
+    public virtual DbSet<NoteRelation> NoteRelation { get; set; }
+
+    public virtual DbSet<NoteLink> NoteLink { get; set; }
+
     public virtual DbSet<Webhook> Webhook { get; set; }
 
     public virtual DbSet<WebhookDelivery> WebhookDelivery { get; set; }
@@ -52,6 +64,7 @@ public partial class WenDaHubContext
             entity.Property(e => e.UserID).HasColumnType("int(11)");
             entity.Property(e => e.QaItemTypeID).HasColumnType("int(11)");
             entity.Property(e => e.AcceptedQuestionID).HasColumnType("int(11)");
+            entity.Property(e => e.NoteID).HasColumnType("int(11)");
             entity.Property(e => e.Question).HasColumnType("text").UseCollation("utf8mb4_unicode_ci");
             entity.Property(e => e.Answer).HasColumnType("text").UseCollation("utf8mb4_unicode_ci");
             entity.Property(e => e.Source).HasMaxLength(100).UseCollation("utf8mb4_unicode_ci");
@@ -70,6 +83,148 @@ public partial class WenDaHubContext
                 .HasForeignKey(d => d.UserID)
                 .OnDelete(DeleteBehavior.Cascade)
                 .HasConstraintName("fk_draft_user");
+            entity.HasOne(d => d.Note).WithMany()
+                .HasForeignKey(d => d.NoteID)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_draft_note");
+            entity.HasIndex(e => e.NoteID, "ix_draft_note");
+        });
+
+        modelBuilder.Entity<WorkspaceNote>(entity =>
+        {
+            entity.HasKey(e => e.ID).HasName("PRIMARY");
+            // 同一個 Space 內 SourceKey 唯一（NULL 不受限）；這是「重送不重複」的最後一道防線
+            entity.HasIndex(e => new { e.SpaceID, e.SourceKey }, "ux_note_space_source").IsUnique();
+            entity.HasIndex(e => new { e.SpaceID, e.ContentHash }, "ix_note_hash");
+            entity.HasIndex(e => new { e.SpaceID, e.UpdateAt }, "ix_note_space_update");
+
+            entity.Property(e => e.ID).HasColumnType("int(11)");
+            entity.Property(e => e.SpaceID).HasColumnType("int(11)");
+            entity.Property(e => e.UserID).HasColumnType("int(11)");
+            entity.Property(e => e.Title).HasMaxLength(200).UseCollation("utf8mb4_unicode_ci");
+            entity.Property(e => e.Content).HasColumnType("mediumtext").UseCollation("utf8mb4_unicode_ci");
+            entity.Property(e => e.SourceKey).HasMaxLength(200).UseCollation("utf8mb4_bin");
+            entity.Property(e => e.ContentHash).HasMaxLength(64);
+            entity.Property(e => e.CreateAt).HasColumnType("datetime");
+            entity.Property(e => e.UpdateAt).HasColumnType("datetime");
+            entity.Property(e => e.Version).HasMaxLength(32).IsConcurrencyToken();
+            entity.Property(e => e.FolderID).HasColumnType("int(11)");
+            entity.HasIndex(e => new { e.SpaceID, e.FolderID }, "ix_note_space_folder");
+            entity.HasOne<NoteFolder>().WithMany()
+                .HasForeignKey(d => d.FolderID)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_note_folder");
+            entity.Property(e => e.Revision).HasColumnType("int(11)").HasDefaultValue(1);
+            entity.Property(e => e.PendingTitle).HasMaxLength(200).UseCollation("utf8mb4_unicode_ci");
+            entity.Property(e => e.PendingContent).HasColumnType("mediumtext").UseCollation("utf8mb4_unicode_ci");
+            entity.Property(e => e.PendingSource).HasMaxLength(100).UseCollation("utf8mb4_unicode_ci");
+            entity.Property(e => e.PendingBaseRevision).HasColumnType("int(11)");
+            entity.Property(e => e.PendingSequence).HasColumnType("int(11)").HasDefaultValue(0);
+            entity.Property(e => e.PendingUpdateAt).HasColumnType("datetime");
+
+            entity.HasOne(d => d.Space).WithMany()
+                .HasForeignKey(d => d.SpaceID)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("fk_note_space");
+            entity.HasOne(d => d.User).WithMany()
+                .HasForeignKey(d => d.UserID)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_note_user");
+        });
+
+        modelBuilder.Entity<NoteFolder>(entity =>
+        {
+            entity.HasKey(e => e.ID).HasName("PRIMARY");
+            entity.HasIndex(e => new { e.SpaceID, e.ParentID }, "ix_notefolder_space_parent");
+
+            entity.Property(e => e.ID).HasColumnType("int(11)");
+            entity.Property(e => e.SpaceID).HasColumnType("int(11)");
+            entity.Property(e => e.ParentID).HasColumnType("int(11)");
+            entity.Property(e => e.Name).HasMaxLength(100).UseCollation("utf8mb4_unicode_ci");
+            entity.Property(e => e.CreateAt).HasColumnType("datetime");
+
+            entity.HasOne(d => d.Space).WithMany()
+                .HasForeignKey(d => d.SpaceID)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("fk_notefolder_space");
+            entity.HasOne<NoteFolder>().WithMany()
+                .HasForeignKey(d => d.ParentID)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_notefolder_parent");
+        });
+
+        modelBuilder.Entity<NoteTag>(entity =>
+        {
+            entity.HasKey(e => e.ID).HasName("PRIMARY");
+            // 名稱在 Space 內唯一，不分大小寫（utf8mb4_unicode_ci）
+            entity.HasIndex(e => new { e.SpaceID, e.Name }, "ux_notetag_space_name").IsUnique();
+
+            entity.Property(e => e.ID).HasColumnType("int(11)");
+            entity.Property(e => e.SpaceID).HasColumnType("int(11)");
+            entity.Property(e => e.Name).HasMaxLength(50).UseCollation("utf8mb4_unicode_ci");
+            entity.Property(e => e.Color).HasMaxLength(20);
+            entity.Property(e => e.CreateAt).HasColumnType("datetime");
+
+            entity.HasOne(d => d.Space).WithMany()
+                .HasForeignKey(d => d.SpaceID)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("fk_notetag_space");
+        });
+
+        modelBuilder.Entity<NoteTagLink>(entity =>
+        {
+            entity.HasKey(e => new { e.NoteID, e.TagID }).HasName("PRIMARY");
+            entity.HasIndex(e => e.TagID, "ix_notetaglink_tag");
+
+            entity.Property(e => e.NoteID).HasColumnType("int(11)");
+            entity.Property(e => e.TagID).HasColumnType("int(11)");
+
+            entity.HasOne(d => d.Note).WithMany()
+                .HasForeignKey(d => d.NoteID)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_notetaglink_note");
+            entity.HasOne(d => d.Tag).WithMany()
+                .HasForeignKey(d => d.TagID)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_notetaglink_tag");
+        });
+
+        modelBuilder.Entity<NoteRelation>(entity =>
+        {
+            entity.HasKey(e => new { e.NoteLowID, e.NoteHighID }).HasName("PRIMARY");
+            entity.HasIndex(e => e.NoteHighID, "ix_noterelation_high");
+
+            entity.Property(e => e.NoteLowID).HasColumnType("int(11)");
+            entity.Property(e => e.NoteHighID).HasColumnType("int(11)");
+            entity.Property(e => e.CreateAt).HasColumnType("datetime");
+
+            entity.HasOne(d => d.NoteLow).WithMany()
+                .HasForeignKey(d => d.NoteLowID)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_noterelation_low");
+            entity.HasOne(d => d.NoteHigh).WithMany()
+                .HasForeignKey(d => d.NoteHighID)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_noterelation_high");
+        });
+
+        modelBuilder.Entity<NoteLink>(entity =>
+        {
+            entity.HasKey(e => new { e.SourceNoteID, e.TargetNoteID }).HasName("PRIMARY");
+            entity.HasIndex(e => e.TargetNoteID, "ix_notelink_target");
+
+            entity.Property(e => e.SourceNoteID).HasColumnType("int(11)");
+            entity.Property(e => e.TargetNoteID).HasColumnType("int(11)");
+            entity.Property(e => e.CreateAt).HasColumnType("datetime");
+
+            entity.HasOne(d => d.Source).WithMany()
+                .HasForeignKey(d => d.SourceNoteID)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_notelink_source");
+            entity.HasOne(d => d.Target).WithMany()
+                .HasForeignKey(d => d.TargetNoteID)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_notelink_target");
         });
 
         modelBuilder.Entity<Webhook>(entity =>

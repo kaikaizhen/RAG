@@ -1,14 +1,17 @@
 using Asp.Versioning;
+using Library.Http;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using RAG.Authentication.ApiTokens;
 using RAG.Inbox;
+using RAG.Notes;
 using RAG.Models.Entities;
 using RAG.Models.Params.Inbox;
 using RAG.Models.ViewModels;
 using RAG.Models.ViewModels.Inbox;
 using RAG.Spaces;
+using System.Net;
 
 namespace RAG.Controllers
 {
@@ -23,10 +26,12 @@ namespace RAG.Controllers
     public class InboxController : ControllerBase
     {
         private readonly IInboxService _inbox;
+        private readonly INoteService _notes;
 
-        public InboxController(IInboxService inbox)
+        public InboxController(IInboxService inbox, INoteService notes)
         {
             _inbox = inbox;
+            _notes = notes;
         }
 
         /// <summary>
@@ -41,8 +46,59 @@ namespace RAG.Controllers
         public async Task<IActionResult> Create([FromBody] CreateDraftParam request)
         {
             var source = User.FindFirst(ApiTokenClaims.TokenName)?.Value ?? "web";
-            var draft = await _inbox.CreateAsync(source, request.Question, request.Answer, request.QaItemTypeID, request.SourceRef, HttpContext.RequestAborted);
+            var draft = await _inbox.CreateAsync(source, request.Question, request.Answer, request.QaItemTypeID, request.SourceRef, noteId: null, cancellationToken: HttpContext.RequestAborted);
             return Ok(ToVM(draft));
+        }
+
+        /// <summary>
+        /// 以固定識別（sourceRef）新增或更新暫存區的一題（自動更新用；登入或權杖皆可，權杖需要 inbox.write）。
+        /// 只會更新「同一個來源（同一把權杖）自己建立、仍待審」的那一題；沒有就建立（201），有就更新（200）；
+        /// 已經被接受或拒絕的回 409，不再更新。noteSourceKey 可指定整理自哪一篇筆記
+        /// </summary>
+        [HttpPut("by-source")]
+        [Authorize(Policy = ApiPolicies.InboxWrite)]
+        [EnableRateLimiting(InboxRateLimits.Write)]
+        [ProducesResponseType(typeof(DraftVM), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(DraftVM), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> UpsertBySource([FromBody] UpsertDraftBySourceParam request)
+        {
+            var source = User.FindFirst(ApiTokenClaims.TokenName)?.Value ?? "web";
+            int? noteId = string.IsNullOrWhiteSpace(request.NoteSourceKey)
+                ? null
+                : (await _notes.GetBySourceAsync(request.NoteSourceKey, HttpContext.RequestAborted)).ID;
+            var (draft, created) = await _inbox.UpsertBySourceAsync(source, request.SourceRef, request.Question, request.Answer, request.QaItemTypeID, noteId, HttpContext.RequestAborted);
+            return created ? StatusCode(StatusCodes.Status201Created, ToVM(draft)) : Ok(ToVM(draft));
+        }
+
+        /// <summary>
+        /// 用固定識別找回自己（同一個來源）建立的那一題；沒有回 404
+        /// </summary>
+        [HttpGet("by-source")]
+        [Authorize(Policy = ApiPolicies.InboxWrite)]
+        [ProducesResponseType(typeof(DraftVM), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetBySource([FromQuery(Name = "ref")] string sourceRef)
+        {
+            var source = User.FindFirst(ApiTokenClaims.TokenName)?.Value ?? "web";
+            var draft = await _inbox.FindBySourceAsync(source, sourceRef, HttpContext.RequestAborted);
+            return Ok(ToVM(draft ?? throw new HttpException(HttpStatusCode.NotFound, "查無此草稿")));
+        }
+
+        /// <summary>
+        /// 撤回自己（同一個來源）建立、仍待審的那一題；本來就沒有也回 204（重送安全）；已經被審查過的回 409
+        /// </summary>
+        [HttpDelete("by-source")]
+        [Authorize(Policy = ApiPolicies.InboxWrite)]
+        [EnableRateLimiting(InboxRateLimits.Write)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> DeleteBySource([FromQuery(Name = "ref")] string sourceRef)
+        {
+            var source = User.FindFirst(ApiTokenClaims.TokenName)?.Value ?? "web";
+            await _inbox.DeleteBySourceAsync(source, sourceRef, HttpContext.RequestAborted);
+            return NoContent();
         }
 
         /// <summary>
@@ -53,7 +109,7 @@ namespace RAG.Controllers
         [ProducesResponseType(typeof(List<DraftVM>), StatusCodes.Status200OK)]
         public async Task<IActionResult> Get([FromQuery] string status = DraftStatus.Pending)
         {
-            var drafts = await _inbox.ListAsync(status, HttpContext.RequestAborted);
+            var drafts = await _inbox.ListAsync(status, noteId: null, cancellationToken: HttpContext.RequestAborted);
             return Ok(drafts.Select(ToVM).ToList());
         }
 
@@ -65,8 +121,22 @@ namespace RAG.Controllers
         [ProducesResponseType(typeof(DraftVM), StatusCodes.Status200OK)]
         public async Task<IActionResult> Update([FromRoute] int id, [FromBody] UpdateDraftParam request)
         {
-            var draft = await _inbox.UpdateAsync(id, request.Question, request.Answer, request.QaItemTypeID, HttpContext.RequestAborted);
+            var draft = await _inbox.UpdateAsync(id, request.Question, request.Answer, request.QaItemTypeID, request.Version, HttpContext.RequestAborted);
             return Ok(ToVM(draft));
+        }
+
+        /// <summary>
+        /// 刪除草稿（只動暫存區；已接受草稿產生的知識與向量不受影響）。帶 version 時，版本不同回 409
+        /// </summary>
+        [HttpDelete("{id}")]
+        [Authorize]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> Delete([FromRoute] int id, [FromQuery] string? version = null)
+        {
+            await _inbox.DeleteAsync(id, version, HttpContext.RequestAborted);
+            return NoContent();
         }
 
         /// <summary>
@@ -105,6 +175,8 @@ namespace RAG.Controllers
             SourceRef = draft.SourceRef,
             Status = draft.Status,
             AcceptedQuestionID = draft.AcceptedQuestionID,
+            NoteID = draft.NoteID,
+            Version = draft.Version,
             CreateAt = draft.CreateAt,
             ReviewedAt = draft.ReviewedAt
         };

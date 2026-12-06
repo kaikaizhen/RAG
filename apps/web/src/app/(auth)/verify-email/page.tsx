@@ -45,7 +45,7 @@ function VerifyEmail() {
           )}
           {state.kind === "done" && (
             <>
-              <div className="flex items-start gap-2 rounded border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+              <div className="flex items-start gap-2 rounded border border-green-200 dark:border-green-500/40 bg-green-50 dark:bg-green-500/10 p-3 text-sm text-green-700 dark:text-green-300">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
                 <span>信箱已驗證，帳號已啟用，並已為您建立專屬的個人空間。</span>
               </div>
@@ -56,7 +56,7 @@ function VerifyEmail() {
           )}
           {state.kind === "failed" && (
             <>
-              <div className="flex items-start gap-2 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+              <div className="flex items-start gap-2 rounded border border-red-200 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300">
                 <XCircle className="mt-0.5 h-5 w-5 shrink-0" />
                 <span>{state.message}</span>
               </div>

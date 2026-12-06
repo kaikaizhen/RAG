@@ -31,9 +31,36 @@ export type ApiToken = Schemas['ApiTokenVM'];
 export type CreatedApiToken = Schemas['CreateApiTokenVM'];
 export type CreateApiTokenInput = Schemas['CreateApiTokenParam'];
 export type Draft = Schemas['DraftVM'];
+export type UpsertDraftBySourceInput = Schemas['UpsertDraftBySourceParam'];
 export type CreateDraftInput = Schemas['CreateDraftParam'];
 export type UpdateDraftInput = Schemas['UpdateDraftParam'];
 export type AcceptDraftInput = Schemas['AcceptDraftParam'];
+export type Note = Schemas['NoteVM'];
+export type NoteSummary = Schemas['NoteSummaryVM'];
+export type CreateNoteInput = Schemas['CreateNoteParam'];
+export type UpdateNoteInput = Schemas['UpdateNoteParam'];
+export type StageNoteBySourceInput = Schemas['StageNoteBySourceParam'];
+export type PendingNote = Schemas['PendingNoteVM'];
+export type EditPendingInput = Schemas['EditPendingParam'];
+export type RelatedNote = Schemas['RelatedNoteVM'];
+export type NoteTag = Schemas['NoteTagVM'];
+/** 跨空間檢索可挑選的種類：種類屬於各自的 Workspace，所以帶著它屬於哪個空間 */
+export type ReadableQaType = Schemas['GetReadableQaTypeVM'];
+export type UpdateNoteTagInput = Schemas['UpdateNoteTagParam'];
+export type NoteFolder = Schemas['NoteFolderVM'];
+export type CreateNoteFolderInput = Schemas['CreateNoteFolderParam'];
+export type UpdateNoteFolderInput = Schemas['UpdateNoteFolderParam'];
+export interface NoteListOptions {
+  /** 同時有這些標籤（不分大小寫） */
+  tags?: string[];
+  /** 這個資料夾（預設連同所有子資料夾） */
+  folderId?: number;
+  /** 只看最上層、沒放進任何資料夾的 */
+  unfiled?: boolean;
+  /** false = 只看 folderId 這一層，不含子資料夾 */
+  subfolders?: boolean;
+}
+export type CreateNoteDraftInput = Schemas['CreateNoteDraftParam'];
 export type DraftStatus = 'Pending' | 'Accepted' | 'Rejected';
 /** 檢索範圍：current = 只找目前的空間（預設）；all = 我所有可讀的空間。實際涵蓋哪些空間由伺服器依你的 membership 決定，client 不能指定空間編號 */
 export type SearchScope = 'current' | 'all';
@@ -166,7 +193,10 @@ export class RagClient {
   };
 
   readonly qaTypes = {
+    /** 目前 Workspace 的種類 */
     list: () => this.request<QaType[]>('GET', '/QaType'),
+    /** 我所有可讀 Workspace 的種類（每個都標明所屬空間，目前的空間排最前面）。檢索時可用 `type: '12,15'` 一次指定多個種類編號 */
+    listReadable: () => this.request<ReadableQaType[]>('GET', '/QaType/readable'),
     create: (input: CreateQaTypeInput) => this.request<MutationResult>('POST', '/QaType', { body: input }),
     update: (input: UpdateQaTypeInput) => this.request<MutationResult>('PUT', '/QaType', { body: input }),
     delete: (id: number) => this.request<MutationResult>('DELETE', `/QaType/${pathId(id)}`),
@@ -198,6 +228,25 @@ export class RagClient {
     revoke: (id: number) => this.request<MutationResult>('DELETE', `/ApiToken/${pathId(id)}`),
   };
 
+  /** 筆記標籤：屬於目前的 Workspace（Space），別的空間看不到；不同空間可有同名但互相獨立的標籤 */
+  readonly noteTags = {
+    list: () => this.request<NoteTag[]>('GET', '/NoteTag'),
+    /** 自己建立標籤；同名（不分大小寫）已存在時回傳原本那個 */
+    create: (input: UpdateNoteTagInput) => this.request<NoteTag>('POST', '/NoteTag', { body: input }),
+    update: (id: number, input: UpdateNoteTagInput) => this.request<NoteTag>('PUT', `/NoteTag/${pathId(id)}`, { body: input }),
+    delete: (id: number) => this.request<void>('DELETE', `/NoteTag/${pathId(id)}`),
+  };
+
+  /** 筆記資料夾：屬於目前的 Workspace，資料夾裡可以再有資料夾（最多 8 層）。list 回傳平面清單，用 parentID 組成樹 */
+  readonly noteFolders = {
+    list: () => this.request<NoteFolder[]>('GET', '/NoteFolder'),
+    create: (input: CreateNoteFolderInput) => this.request<NoteFolder>('POST', '/NoteFolder', { body: input }),
+    /** 改名並/或搬移（parentID 為 null = 最上層） */
+    update: (id: number, input: UpdateNoteFolderInput) => this.request<NoteFolder>('PUT', `/NoteFolder/${pathId(id)}`, { body: input }),
+    /** 刪除資料夾：裡面的子資料夾與筆記移到上一層，不會被刪除 */
+    delete: (id: number) => this.request<void>('DELETE', `/NoteFolder/${pathId(id)}`),
+  };
+
   /** 暫存區（目前 Space、只有自己的草稿）：審查並接受後才會寫入知識庫與向量資料庫 */
   readonly inbox = {
     list: (status: DraftStatus = 'Pending') => this.request<Draft[]>('GET', `/Inbox?status=${status}`),
@@ -206,6 +255,68 @@ export class RagClient {
     /** 接受：此時才寫入知識庫（預設狀態 Inferred）。需要該 Space 的 knowledge.write */
     accept: (id: number, input: AcceptDraftInput = {}) => this.request<Draft>('POST', `/Inbox/${pathId(id)}/accept`, { body: input }),
     reject: (id: number) => this.request<Draft>('POST', `/Inbox/${pathId(id)}/reject`, { body: {} }),
+    /**
+     * 以固定識別（sourceRef）新增或更新暫存區的一題（自動更新用）：只會動到同一個來源（同一把權杖）自己建立、仍待審的那一題；
+     * 已被接受或拒絕的回 409，不再更新。
+     */
+    upsertBySource: (input: UpsertDraftBySourceInput) => this.request<Draft>('PUT', '/Inbox/by-source', { body: input }),
+    getBySource: (sourceRef: string) => this.request<Draft>('GET', `/Inbox/by-source?ref=${encodeURIComponent(sourceRef)}`),
+    /** 撤回自己建立、仍待審的那一題；本來就沒有也成功 */
+    deleteBySource: (sourceRef: string) => this.request<void>('DELETE', `/Inbox/by-source?ref=${encodeURIComponent(sourceRef)}`),
+    /** 刪除草稿（只動暫存區，已接受草稿產生的知識與向量不受影響）；帶 version 時，版本不同會得到 409 */
+    delete: (id: number, version?: string) =>
+      this.request<void>('DELETE', `/Inbox/${pathId(id)}${version ? `?version=${encodeURIComponent(version)}` : ''}`),
+  };
+
+  /**
+   * Workspace Markdown 筆記（目前 Space）：存原文，不進向量資料庫。更新必須帶你讀到的 version，
+   * 版本過期會得到 409（RagApiError.status === 409），避免蓋掉別人較新的修改。
+   * 正式版號 `revision` 只在使用者儲存或套用暫存時加 1；自動更新只覆寫單一暫存版本 `pending`。
+   * 要成為知識：createDraft 建立 Q&A 草稿，再用 `inbox.accept` 明確加入向量索引。
+   */
+  readonly notes = {
+    list: (options: NoteListOptions = {}) => {
+      const query = new URLSearchParams();
+      for (const tag of options.tags ?? []) query.append('tag', tag);
+      if (options.folderId !== undefined) query.set('folderId', String(options.folderId));
+      if (options.unfiled) query.set('unfiled', 'true');
+      if (options.subfolders === false) query.set('subfolders', 'false');
+      const qs = query.toString();
+      return this.request<NoteSummary[]>('GET', `/Note${qs ? `?${qs}` : ''}`);
+    },
+    get: (id: number) => this.request<Note>('GET', `/Note/${pathId(id)}`),
+    /** 以固定識別找到同一篇筆記（沒有時 404） */
+    getBySource: (sourceKey: string) => this.request<Note>('GET', `/Note/by-source?key=${encodeURIComponent(sourceKey)}`),
+    /** 帶 sourceKey 時，重送相同內容會回傳原本那篇，不會重複建立 */
+    create: (input: CreateNoteInput) => this.request<Note>('POST', '/Note', { body: input }),
+    update: (id: number, input: UpdateNoteInput) => this.request<Note>('PUT', `/Note/${pathId(id)}`, { body: input }),
+    /**
+     * 自動更新（Hook）用：沒有這個 sourceKey 就建立（正式版號 1）；已經有，就只寫入那篇唯一的暫存版本（覆寫，不新增），
+     * 正式內容與版號不變，所以不需要 version，也不會與使用者的儲存衝突
+     */
+    stageBySource: (input: StageNoteBySourceInput) => this.request<Note>('PUT', '/Note/by-source', { body: input }),
+    /**
+     * 使用者直接編輯暫存版本（正式版與版號不變）。sequence 是你讀到的暫存 sequence；期間被自動更新覆寫會得到 409。
+     * 只有登入的使用者可用
+     */
+    editPending: (id: number, input: EditPendingInput) => this.request<Note>('PUT', `/Note/${pathId(id)}/pending`, { body: input }),
+    /** 撤回「自己」（同一把權杖）寫入的暫存版本；別人寫的、或使用者編輯過的回 409。權杖也可使用 */
+    discardOwnPending: (sourceKey: string) => this.request<Note>('DELETE', `/Note/by-source/pending?key=${encodeURIComponent(sourceKey)}`),
+    /** 把暫存版本套用為正式版（正式版號 +1）；version 是你讀到的正式版 version。只有登入的使用者可用 */
+    applyPending: (id: number, version: string) => this.request<Note>('POST', `/Note/${pathId(id)}/pending/apply`, { body: { version } }),
+    /** 捨棄暫存版本，正式版不變。只有登入的使用者可用 */
+    discardPending: (id: number) => this.request<Note>('DELETE', `/Note/${pathId(id)}/pending`),
+    delete: (id: number, version?: string) =>
+      this.request<void>('DELETE', `/Note/${pathId(id)}${version ? `?version=${encodeURIComponent(version)}` : ''}`),
+    /** 設定這篇筆記完整的標籤集合（取代原本的；打字即建立，標籤屬於目前的 Workspace） */
+    setTags: (id: number, tags: string[]) => this.request<Note>('PUT', `/Note/${pathId(id)}/tags`, { body: { tags } }),
+    /** 移到某個資料夾；null = 最上層 */
+    setFolder: (id: number, folderId: number | null) => this.request<Note>('PUT', `/Note/${pathId(id)}/folder`, { body: { folderID: folderId } }),
+    /** 雙向關聯：兩篇筆記各自都看得到對方，重複關聯不會產生第二筆 */
+    addRelated: (id: number, otherId: number) => this.request<Note>('PUT', `/Note/${pathId(id)}/related/${pathId(otherId)}`),
+    removeRelated: (id: number, otherId: number) => this.request<Note>('DELETE', `/Note/${pathId(id)}/related/${pathId(otherId)}`),
+    createDraft: (id: number, input: CreateNoteDraftInput) => this.request<Draft>('POST', `/Note/${pathId(id)}/drafts`, { body: input }),
+    drafts: (id: number, status: DraftStatus = 'Pending') => this.request<Draft[]>('GET', `/Note/${pathId(id)}/drafts?status=${status}`),
   };
 
   /**

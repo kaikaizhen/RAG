@@ -10,6 +10,9 @@ namespace RAG.Services.Interfaces
         /// <returns></returns>
         Task<List<GetQaTypeDto>> GetAsync();
 
+        /// <summary>我所有可讀空間的種類（含所屬空間）；範圍由伺服器依 membership 決定</summary>
+        Task<List<GetReadableQaTypeDto>> GetReadableAsync();
+
         /// <summary>
         /// 新增問題種類
         /// </summary>

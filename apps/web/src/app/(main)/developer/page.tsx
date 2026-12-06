@@ -26,6 +26,8 @@ const SCOPES = [
   { value: "knowledge.search", label: "搜尋知識庫", hint: "只讀，取得檢索到的內容" },
   { value: "inbox.write", label: "放進暫存區", hint: "只能放到暫存區，你審查接受後才會成為知識" },
   { value: "space.read", label: "查詢空間", hint: "列出可使用的空間" },
+  { value: "note.read", label: "讀取筆記", hint: "讀取 Workspace 的 Markdown 筆記" },
+  { value: "note.write", label: "寫入筆記", hint: "寫入筆記的暫存版本、撤回自己寫的暫存版本；不會直接改正式版，也刪不了筆記；筆記不是知識庫，不會被檢索" },
 ] as const
 
 const EXPIRIES = [
@@ -144,7 +146,7 @@ export default function DeveloperPage() {
       </div>
 
       {error && (
-        <div role="alert" className="flex items-start gap-2 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+        <div role="alert" className="flex items-start gap-2 rounded border border-red-200 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>

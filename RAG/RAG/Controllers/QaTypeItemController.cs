@@ -6,6 +6,7 @@ using RAG.Models.Dtos.QaTypeItem;
 using RAG.Models.Params.QaTypeItem;
 using RAG.Models.ViewModels.QaTypeItem;
 using RAG.Services.Interfaces;
+using RAG.Spaces;
 
 namespace RAG.Controllers
 {
@@ -13,6 +14,7 @@ namespace RAG.Controllers
     [ApiController]
     [ApiVersion("1.0")]
     [Authorize]
+    [RequireSpaceContext]
     [Tags("問題種類細項功能模組")]
     public class QaTypeItemController : ControllerBase
     {

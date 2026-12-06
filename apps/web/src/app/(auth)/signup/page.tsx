@@ -141,15 +141,15 @@ export default function SignUpPage() {
           <form onSubmit={handleSubmit}>
             <div className="flex flex-col gap-4">
               {error && (
-                <div className="text-sm text-red-500 bg-red-50 p-3 rounded border border-red-200">
+                <div className="text-sm text-red-500 bg-red-50 dark:bg-red-500/10 p-3 rounded border border-red-200 dark:border-red-500/40">
                   {error}
                 </div>
               )}
               {success && (
-                <div className="text-sm text-green-600 bg-green-50 p-3 rounded border border-green-200 space-y-1">
+                <div className="text-sm text-green-600 dark:text-green-300 bg-green-50 dark:bg-green-500/10 p-3 rounded border border-green-200 dark:border-green-500/40 space-y-1">
                   <p>{success}</p>
                   {submittedEmail && (
-                    <p className="text-xs text-green-700">
+                    <p className="text-xs text-green-700 dark:text-green-300">
                       請檢查 {submittedEmail} 的收件匣（也看看垃圾郵件）。連結 24 小時內有效；
                       若沒收到，稍等一分鐘後可用同一個信箱重新送出。
                     </p>

@@ -6,6 +6,7 @@ using RAG.Models.Dtos.QaType;
 using RAG.Models.Params.QaType;
 using RAG.Models.ViewModels.QaType;
 using RAG.Services.Interfaces;
+using RAG.Spaces;
 
 namespace RAG.Controllers
 {
@@ -13,6 +14,7 @@ namespace RAG.Controllers
     [ApiController]
     [ApiVersion("1.0")]
     [Authorize]
+    [RequireSpaceContext]
     [Tags("問題種類功能模組")]
     public class QaTypeController : ControllerBase
     {
@@ -40,6 +42,17 @@ namespace RAG.Controllers
             var response = _mapper.Map<List<GetQaTypeVM>>(dtos);
 
             return Ok(response);
+        }
+
+        /// <summary>
+        /// 我所有可讀空間的問題種類（每個種類都帶它屬於哪個空間）：給「跨空間檢索」挑種類用
+        /// </summary>
+        [HttpGet("readable")]
+        [ProducesResponseType(typeof(List<GetReadableQaTypeVM>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetReadable()
+        {
+            var dtos = await _qaTypeService.GetReadableAsync();
+            return Ok(_mapper.Map<List<GetReadableQaTypeVM>>(dtos));
         }
 
         /// <summary>

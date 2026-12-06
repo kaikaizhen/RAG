@@ -288,14 +288,14 @@ export default function ProfilePage() {
 
             {/* 錯誤訊息 */}
             {error && (
-              <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600 dark:bg-red-950 dark:text-red-400">
+              <div className="rounded-lg bg-red-50 dark:bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300 dark:bg-red-950 dark:text-red-400">
                 {error}
               </div>
             )}
 
             {/* 成功訊息 */}
             {success && (
-              <div className="rounded-lg bg-green-50 p-3 text-sm text-green-600 dark:bg-green-950 dark:text-green-400">
+              <div className="rounded-lg bg-green-50 dark:bg-green-500/10 p-3 text-sm text-green-600 dark:text-green-300 dark:bg-green-950 dark:text-green-400">
                 {success}
               </div>
             )}

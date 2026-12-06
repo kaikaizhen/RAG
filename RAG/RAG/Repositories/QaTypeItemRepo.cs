@@ -9,19 +9,19 @@ namespace RAG.Repositories
     {
         public QaTypeItemRepo(WenDaHubContext context) : base(context) { }
 
-        public async Task<List<QaItemType>> GetList()
+        public async Task<List<QaItemType>> GetList(int spaceId)
         {
             var query = Query(
-                filter: q => q.IsActive == true
+                filter: q => q.IsActive == true && q.QaType.SpaceID == spaceId
             );
 
             return await query.ToListAsync();
         }
 
-        public async Task<QaItemType?> GetByIdAsync(int Id)
+        public async Task<QaItemType?> GetByIdAsync(int Id, int spaceId)
         {
             var query = Query(
-                filter: q => q.ID == Id,
+                filter: q => q.ID == Id && q.QaType.SpaceID == spaceId,
                 includes:q=>q.Include(x=>x.Questions)
             );
 

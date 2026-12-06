@@ -19,3 +19,14 @@ public partial class Questions
 
     public virtual Space Space { get; set; } = null!;
 }
+
+/// <summary>
+/// 問題種類屬於某個 Workspace（Space）：各空間有自己的一份種類與細項，不互相看見、不共用。
+/// 細項（QaItemType）經由所屬的種類界定範圍
+/// </summary>
+public partial class QaType
+{
+    public int SpaceID { get; set; }
+
+    public virtual Space Space { get; set; } = null!;
+}

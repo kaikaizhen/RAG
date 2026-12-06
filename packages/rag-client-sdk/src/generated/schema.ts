@@ -671,6 +671,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/Inbox/by-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    ref?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["DraftVM"];
+                        "application/json": components["schemas"]["DraftVM"];
+                        "text/json": components["schemas"]["DraftVM"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpsertDraftBySourceParam"];
+                    "text/json": components["schemas"]["UpsertDraftBySourceParam"];
+                    "application/*+json": components["schemas"]["UpsertDraftBySourceParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["DraftVM"];
+                        "application/json": components["schemas"]["DraftVM"];
+                        "text/json": components["schemas"]["DraftVM"];
+                    };
+                };
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["DraftVM"];
+                        "application/json": components["schemas"]["DraftVM"];
+                        "text/json": components["schemas"]["DraftVM"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: {
+                    ref?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/Inbox/{id}": {
         parameters: {
             query?: never;
@@ -710,7 +850,50 @@ export interface paths {
             };
         };
         post?: never;
-        delete?: never;
+        delete: {
+            parameters: {
+                query?: {
+                    version?: string;
+                };
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -876,6 +1059,1005 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/Note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    tag?: string[];
+                    folderId?: number;
+                    unfiled?: boolean;
+                    subfolders?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteSummaryVM"][];
+                        "application/json": components["schemas"]["NoteSummaryVM"][];
+                        "text/json": components["schemas"]["NoteSummaryVM"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateNoteParam"];
+                    "text/json": components["schemas"]["CreateNoteParam"];
+                    "application/*+json": components["schemas"]["CreateNoteParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateNoteParam"];
+                    "text/json": components["schemas"]["UpdateNoteParam"];
+                    "application/*+json": components["schemas"]["UpdateNoteParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: {
+                    version?: string;
+                };
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/by-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    key?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StageNoteBySourceParam"];
+                    "text/json": components["schemas"]["StageNoteBySourceParam"];
+                    "application/*+json": components["schemas"]["StageNoteBySourceParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/{id}/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EditPendingParam"];
+                    "text/json": components["schemas"]["EditPendingParam"];
+                    "application/*+json": components["schemas"]["EditPendingParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/{id}/pending/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ApplyPendingParam"];
+                    "text/json": components["schemas"]["ApplyPendingParam"];
+                    "application/*+json": components["schemas"]["ApplyPendingParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/by-source/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: {
+                    key?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/{id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetNoteTagsParam"];
+                    "text/json": components["schemas"]["SetNoteTagsParam"];
+                    "application/*+json": components["schemas"]["SetNoteTagsParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/{id}/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetNoteFolderParam"];
+                    "text/json": components["schemas"]["SetNoteFolderParam"];
+                    "application/*+json": components["schemas"]["SetNoteFolderParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/{id}/related/{otherId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    otherId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    otherId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/{id}/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: "Pending";
+                };
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["DraftVM"][];
+                        "application/json": components["schemas"]["DraftVM"][];
+                        "text/json": components["schemas"]["DraftVM"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateNoteDraftParam"];
+                    "text/json": components["schemas"]["CreateNoteDraftParam"];
+                    "application/*+json": components["schemas"]["CreateNoteDraftParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["DraftVM"];
+                        "application/json": components["schemas"]["DraftVM"];
+                        "text/json": components["schemas"]["DraftVM"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/NoteFolder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteFolderVM"][];
+                        "application/json": components["schemas"]["NoteFolderVM"][];
+                        "text/json": components["schemas"]["NoteFolderVM"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateNoteFolderParam"];
+                    "text/json": components["schemas"]["CreateNoteFolderParam"];
+                    "application/*+json": components["schemas"]["CreateNoteFolderParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteFolderVM"];
+                        "application/json": components["schemas"]["NoteFolderVM"];
+                        "text/json": components["schemas"]["NoteFolderVM"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/NoteFolder/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateNoteFolderParam"];
+                    "text/json": components["schemas"]["UpdateNoteFolderParam"];
+                    "application/*+json": components["schemas"]["UpdateNoteFolderParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteFolderVM"];
+                        "application/json": components["schemas"]["NoteFolderVM"];
+                        "text/json": components["schemas"]["NoteFolderVM"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/NoteTag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteTagVM"][];
+                        "application/json": components["schemas"]["NoteTagVM"][];
+                        "text/json": components["schemas"]["NoteTagVM"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateNoteTagParam"];
+                    "text/json": components["schemas"]["UpdateNoteTagParam"];
+                    "application/*+json": components["schemas"]["UpdateNoteTagParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteTagVM"];
+                        "application/json": components["schemas"]["NoteTagVM"];
+                        "text/json": components["schemas"]["NoteTagVM"];
+                    };
+                };
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteTagVM"];
+                        "application/json": components["schemas"]["NoteTagVM"];
+                        "text/json": components["schemas"]["NoteTagVM"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/NoteTag/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateNoteTagParam"];
+                    "text/json": components["schemas"]["UpdateNoteTagParam"];
+                    "application/*+json": components["schemas"]["UpdateNoteTagParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteTagVM"];
+                        "application/json": components["schemas"]["NoteTagVM"];
+                        "text/json": components["schemas"]["NoteTagVM"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/QaType": {
         parameters: {
             query?: never;
@@ -949,6 +2131,43 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/QaType/readable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["GetReadableQaTypeVM"][];
+                        "application/json": components["schemas"]["GetReadableQaTypeVM"][];
+                        "text/json": components["schemas"]["GetReadableQaTypeVM"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1938,6 +3157,9 @@ export interface components {
             /** Format: date-time */
             lastUsedAt?: null | string;
         };
+        ApplyPendingParam: {
+            version: string;
+        };
         ArtifactVM: {
             id?: string;
             version?: string;
@@ -1979,6 +3201,26 @@ export interface components {
             /** Format: int32 */
             qaItemTypeID?: null | number;
             sourceRef?: null | string;
+        };
+        CreateNoteDraftParam: {
+            question: string;
+            answer: string;
+            /** Format: int32 */
+            qaItemTypeID?: null | number;
+        };
+        CreateNoteFolderParam: {
+            name: string;
+            /** Format: int32 */
+            parentID?: null | number;
+        };
+        CreateNoteParam: {
+            title: string;
+            content: string;
+            sourceKey?: null | string;
+            tags?: null | string[];
+            /** Format: int32 */
+            folderID?: null | number;
+            folderPath?: null | string;
         };
         CreateQaTypeItemParam: {
             /** Format: int32 */
@@ -2044,10 +3286,19 @@ export interface components {
             status?: string;
             /** Format: int32 */
             acceptedQuestionID?: null | number;
+            /** Format: int32 */
+            noteID?: null | number;
+            version?: string;
             /** Format: date-time */
             createAt?: string;
             /** Format: date-time */
             reviewedAt?: null | string;
+        };
+        EditPendingParam: {
+            title: string;
+            content: string;
+            /** Format: int32 */
+            sequence?: number;
         };
         EffectiveSkillVM: {
             spaceKey?: string;
@@ -2068,6 +3319,17 @@ export interface components {
             answer?: string;
             /** Format: date-time */
             createAt?: string;
+        };
+        GetReadableQaTypeVM: {
+            /** Format: int32 */
+            id?: number;
+            nameZh?: string;
+            nameEn?: string;
+            nameOther?: string;
+            /** Format: int32 */
+            spaceID?: number;
+            spaceName?: string;
+            isCurrentSpace?: boolean;
         };
         KnowledgeItemVM: {
             /** Format: int32 */
@@ -2117,6 +3379,90 @@ export interface components {
             refreshToken?: string;
             manage?: string;
         };
+        NoteFolderVM: {
+            /** Format: int32 */
+            id?: number;
+            /** Format: int32 */
+            parentID?: null | number;
+            name?: string;
+            /** Format: int32 */
+            noteCount?: number;
+            /** Format: int32 */
+            childCount?: number;
+        };
+        NoteSummaryVM: {
+            /** Format: int32 */
+            id?: number;
+            /** Format: int32 */
+            spaceID?: number;
+            title?: string;
+            sourceKey?: null | string;
+            /** Format: int32 */
+            revision?: number;
+            version?: string;
+            hasPending?: boolean;
+            /** Format: date-time */
+            pendingUpdateAt?: null | string;
+            tags?: string[];
+            /** Format: int32 */
+            folderID?: null | number;
+            folderPath?: string;
+            /** Format: int32 */
+            contentLength?: number;
+            /** Format: date-time */
+            createAt?: string;
+            /** Format: date-time */
+            updateAt?: string;
+        };
+        NoteTagVM: {
+            /** Format: int32 */
+            id?: number;
+            name?: string;
+            color?: null | string;
+            /** Format: int32 */
+            noteCount?: number;
+        };
+        NoteVM: {
+            content?: string;
+            pending?: null | components["schemas"]["PendingNoteVM"];
+            related?: components["schemas"]["RelatedNoteVM"][];
+            references?: components["schemas"]["RelatedNoteVM"][];
+            backlinks?: components["schemas"]["RelatedNoteVM"][];
+            /** Format: int32 */
+            id?: number;
+            /** Format: int32 */
+            spaceID?: number;
+            title?: string;
+            sourceKey?: null | string;
+            /** Format: int32 */
+            revision?: number;
+            version?: string;
+            hasPending?: boolean;
+            /** Format: date-time */
+            pendingUpdateAt?: null | string;
+            tags?: string[];
+            /** Format: int32 */
+            folderID?: null | number;
+            folderPath?: string;
+            /** Format: int32 */
+            contentLength?: number;
+            /** Format: date-time */
+            createAt?: string;
+            /** Format: date-time */
+            updateAt?: string;
+        };
+        PendingNoteVM: {
+            title?: string;
+            content?: string;
+            source?: null | string;
+            /** Format: int32 */
+            baseRevision?: number;
+            stale?: boolean;
+            /** Format: int32 */
+            sequence?: number;
+            /** Format: date-time */
+            updateAt?: string;
+        };
         QuestionEnum: number;
         RefreshParam: {
             refreshToken: string;
@@ -2132,6 +3478,13 @@ export interface components {
             status?: string;
             message?: string;
         };
+        RelatedNoteVM: {
+            /** Format: int32 */
+            id?: number;
+            title?: string;
+            /** Format: int32 */
+            revision?: number;
+        };
         SaveSpaceParam: {
             name: string;
         };
@@ -2146,6 +3499,13 @@ export interface components {
             type?: null | string;
             scope?: null | string;
             chatID?: null | string;
+        };
+        SetNoteFolderParam: {
+            /** Format: int32 */
+            folderID?: null | number;
+        };
+        SetNoteTagsParam: {
+            tags: string[];
         };
         SkillBundleVM: {
             spaceKey?: string;
@@ -2165,11 +3525,33 @@ export interface components {
             role?: string;
             isDefault?: boolean;
         };
+        StageNoteBySourceParam: {
+            sourceKey: string;
+            title: string;
+            content: string;
+            tags?: null | string[];
+            folderPath?: null | string;
+        };
         UpdateDraftParam: {
             question: string;
             answer: string;
             /** Format: int32 */
             qaItemTypeID?: null | number;
+            version?: null | string;
+        };
+        UpdateNoteFolderParam: {
+            name: string;
+            /** Format: int32 */
+            parentID?: null | number;
+        };
+        UpdateNoteParam: {
+            title: string;
+            content: string;
+            version: string;
+        };
+        UpdateNoteTagParam: {
+            name: string;
+            color?: null | string;
         };
         UpdateQaTypeItemParam: {
             /** Format: int32 */
@@ -2208,6 +3590,14 @@ export interface components {
             nameOther?: null | string;
             manage: string;
             isActive?: boolean;
+        };
+        UpsertDraftBySourceParam: {
+            sourceRef: string;
+            question: string;
+            answer: string;
+            /** Format: int32 */
+            qaItemTypeID?: null | number;
+            noteSourceKey?: null | string;
         };
         VerifyEmailParam: {
             token: string;

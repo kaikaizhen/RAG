@@ -3,9 +3,10 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { History, Inbox, MessageSquare, User } from "lucide-react"
+import { BookOpen, FileText, History, MessageSquare, User } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getClient } from "@/lib/rag"
+import { usePendingCounts } from "@/lib/use-pending-counts"
+import { canWriteKnowledge, getClient } from "@/lib/rag"
 
 interface NavItem {
   href: string
@@ -13,17 +14,23 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>
   /** 這些路徑底下的頁面也算在這個分頁 */
   match: (pathname: string) => boolean
+  /** 需要目前空間的編輯權限才顯示（正式知識庫的管理只給能編輯的人） */
+  requiresWrite?: boolean
 }
 
 const ITEMS: NavItem[] = [
   { href: "/", label: "問答", icon: MessageSquare, match: (p) => p === "/" },
   { href: "/history", label: "歷史", icon: History, match: (p) => p.startsWith("/history") },
-  { href: "/inbox", label: "暫存區", icon: Inbox, match: (p) => p.startsWith("/inbox") },
+  // 筆記：筆記本身
+  { href: "/notes", label: "筆記", icon: FileText, match: (p) => (p === "/notes" || p.startsWith("/notes/")) && !p.startsWith("/notes/pending") },
+  // Q&A：正式的問答（知識庫管理：新增、編輯、管理已經在知識庫裡的問答）。暫存的 Q&A 在「我的」的暫存區
+  { href: "/admin-settings", label: "Q&A", icon: BookOpen, match: (p) => p === "/admin-settings" || p.startsWith("/admin-settings/"), requiresWrite: true },
   {
     href: "/me",
     label: "我的",
     icon: User,
-    match: (p) => ["/me", "/profile", "/developer", "/admin-settings"].some((base) => p === base || p.startsWith(base + "/")),
+    // 筆記暫存區放在「我的」的「暫存區」區塊裡
+    match: (p) => ["/me", "/profile", "/developer", "/inbox", "/notes/pending"].some((base) => p === base || p.startsWith(base + "/")),
   },
 ]
 
@@ -33,19 +40,23 @@ const ITEMS: NavItem[] = [
  */
 export function BottomNav() {
   const pathname = usePathname()
-  const [inboxCount, setInboxCount] = React.useState(0)
+  // 暫存的 Q&A 與暫存的筆記（待處理）合計，顯示在「我的」——暫存區集中在那一頁
+  const { total: pendingTotal } = usePendingCounts()
+  const badgeFor = (href: string) => (href === "/me" ? pendingTotal : 0)
 
+  // 正式問答的管理只給有編輯權限的人；換空間時權限會變
+  const [canManage, setCanManage] = React.useState(false)
   React.useEffect(() => {
-    const rag = getClient()
-    const load = () => rag.inbox.list().then((list) => setInboxCount(list.length)).catch(() => setInboxCount(0))
+    let alive = true
+    const load = () => canWriteKnowledge().then((ok) => alive && setCanManage(ok)).catch(() => alive && setCanManage(false))
     void load()
-    window.addEventListener("inboxUpdated", load)
-    const offSpace = rag.on("space-changed", () => void load())
+    const off = getClient().on("space-changed", () => void load())
     return () => {
-      window.removeEventListener("inboxUpdated", load)
-      offSpace()
+      alive = false
+      off()
     }
   }, [])
+  const items = ITEMS.filter((item) => !item.requiresWrite || canManage)
 
   // 鍵盤：輸入框取得焦點 = 鍵盤開啟。用 html 的屬性讓 CSS 一併調整版面（見 globals.css 的 .mobile-main）
   React.useEffect(() => {
@@ -73,9 +84,10 @@ export function BottomNav() {
   return (
     <nav
       aria-label="主要導航"
-      className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
     >
-      {ITEMS.map((item) => {
+      {items.map((item) => {
         const active = item.match(pathname)
         const Icon = item.icon
         return (
@@ -95,12 +107,13 @@ export function BottomNav() {
               )}
             >
               <Icon className="h-6 w-6" strokeWidth={active ? 2.4 : 2} />
-              {item.href === "/inbox" && inboxCount > 0 && (
+              {badgeFor(item.href) > 0 && (
                 <span
                   className="absolute right-1.5 top-0 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground"
-                  aria-label={`${inboxCount} 筆待審`}
+                  aria-label={`${badgeFor(item.href)} 項待處理`}
+                  data-testid="me-badge"
                 >
-                  {inboxCount > 99 ? "99+" : inboxCount}
+                  {badgeFor(item.href) > 99 ? "99+" : badgeFor(item.href)}
                 </span>
               )}
             </span>

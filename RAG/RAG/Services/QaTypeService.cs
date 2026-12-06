@@ -4,6 +4,8 @@ using RAG.Models.Dtos.QaType;
 using RAG.Models.Entities;
 using RAG.Repositories.Interfaces;
 using RAG.Services.Interfaces;
+using RAG.Context;
+using RAG.SpaceRuntime;
 using System.Net;
 
 namespace RAG.Services
@@ -15,15 +17,21 @@ namespace RAG.Services
         private readonly IQaTypeRepo _qaTypeRepo;
         private readonly IQaTypeItemRepo _qaTypeItemRepo;
         private readonly IQuestionsRepo _questionsRepo;
+        private readonly ISpaceContextAccessor _spaceContext;
+        private readonly ISearchScopeResolver _scopeResolver;
 
 
         public QaTypeService(
             IMapper mapper, 
             IQaTypeRepo qaTypeRepo,
             IQaTypeItemRepo qaTypeItemRepo,
-            IQuestionsRepo questionsRepo
+            IQuestionsRepo questionsRepo,
+            ISpaceContextAccessor spaceContext,
+            ISearchScopeResolver scopeResolver
         )
         {
+            _spaceContext = spaceContext;
+            _scopeResolver = scopeResolver;
             _mapper = mapper;
             _qaTypeRepo = qaTypeRepo;
             _qaTypeItemRepo= qaTypeItemRepo;
@@ -32,31 +40,62 @@ namespace RAG.Services
 
         public async Task<List<GetQaTypeDto>> GetAsync()
         {
-            var entities = await _qaTypeRepo.GetAsync();
+            var space = Require(SpacePermissions.KnowledgeRead);
+            var entities = await _qaTypeRepo.GetAsync(space.SpaceId);
             var dtos = _mapper.Map<List<GetQaTypeDto>>(entities);
 
             return dtos;
         }
 
+        public async Task<List<GetReadableQaTypeDto>> GetReadableAsync()
+        {
+            Require(SpacePermissions.KnowledgeRead);
+            var context = _spaceContext.Current;
+            var searched = await _scopeResolver.ResolveAsync(context, SearchScopes.All);
+            var types = await _qaTypeRepo.GetBySpacesAsync(searched.SpaceIds);
+            var names = searched.Spaces.ToDictionary(s => s.SpaceId, s => s.SpaceName);
+            var currentSpaceId = context.Space.SpaceId;
+
+            return types
+                .Select(t => new GetReadableQaTypeDto
+                {
+                    ID = t.ID,
+                    NameZh = t.NameZh ?? string.Empty,
+                    NameEn = t.NameEn ?? string.Empty,
+                    NameOther = t.NameOther ?? string.Empty,
+                    SpaceID = t.SpaceID,
+                    SpaceName = names.GetValueOrDefault(t.SpaceID) ?? t.Space?.Name ?? string.Empty,
+                    IsCurrentSpace = t.SpaceID == currentSpaceId
+                })
+                // 目前的空間排最前面，其餘依空間編號；同一個空間內依名稱
+                .OrderBy(t => t.IsCurrentSpace ? 0 : 1).ThenBy(t => t.SpaceID).ThenBy(t => t.NameZh, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+        }
+
         public async Task CreateAsync(CreateQaTypeDto dto)
         {
+            var space = Require(SpacePermissions.KnowledgeWrite);
             var entity = _mapper.Map<QaType>(dto);
+            entity.SpaceID = space.SpaceId;
             await _qaTypeRepo.AddAsync(entity);
         }
 
         public async Task UpdateAsync(UpdateQaTypeDto dto)
         {
-            var qa = await _qaTypeRepo.GetByIdAsync(dto.ID) ?? throw new HttpException((HttpStatusCode)400,"查無問題種類");
+            var space = Require(SpacePermissions.KnowledgeWrite);
+            var qa = await _qaTypeRepo.GetByIdAsync(dto.ID, space.SpaceId) ?? throw new HttpException((HttpStatusCode)400,"查無問題種類");
 
             var entity = _mapper.Map<QaType>(dto);
+            entity.SpaceID = qa.SpaceID; // 種類不能被搬到別的 Workspace
             await _qaTypeRepo.UpdateAsync(entity);
         }
 
         public async Task DeleteAsync(int Id)
         {
-            var qa = await _qaTypeRepo.GetByIdAsync(Id) ?? throw new HttpException((HttpStatusCode)400, "查無問題種類");
+            var space = Require(SpacePermissions.KnowledgeWrite);
+            var qa = await _qaTypeRepo.GetByIdAsync(Id, space.SpaceId) ?? throw new HttpException((HttpStatusCode)400, "查無問題種類");
 
-            // 全域共用字典：仍有任何 Space 的問題使用時拒絕刪除，不跨 Space 連帶刪除問題與向量
+            // 仍有問題使用時拒絕刪除，不連帶刪除問題與向量
             if (await _questionsRepo.AnyByQaItemTypeIdsAsync(qa.QaItemType.Select(i => i.ID)))
             {
                 throw new HttpException(HttpStatusCode.Conflict, "仍有問題使用此問題種類，無法刪除");
@@ -68,6 +107,13 @@ namespace RAG.Services
             await _qaTypeRepo.DeleteAsync(qa);
 
             await _qaTypeRepo.CommitAsync();
+        }
+
+        private SpaceContext Require(string permission)
+        {
+            var space = _spaceContext.Current.Space;
+            if (!space.HasPermission(permission)) throw new HttpException(HttpStatusCode.Forbidden, "Forbidden");
+            return space;
         }
     }
 }
