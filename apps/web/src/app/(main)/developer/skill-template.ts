@@ -3,6 +3,20 @@
  * AI 想把通用知識存起來時，只能放進暫存區，由使用者在前端審查後才會成為正式知識。
  * 範本不含任何權杖；權杖請放環境變數，不要寫進檔案。
  */
+const PUBLIC_BASE_URL = "https://rag.name404.com"
+
+/** 範本裡的網址一律是對外的 rag.name404.com；在本機或內網（localhost、127.x、192.168.x…）開啟時也不要把那個位址寫進範本 */
+export function skillBaseUrl(origin: string): string {
+  if (!origin) return PUBLIC_BASE_URL
+  try {
+    const { hostname } = new URL(origin)
+    const local = hostname === "localhost" || hostname.endsWith(".local") || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hostname) || hostname === "::1"
+    return local ? PUBLIC_BASE_URL : origin.replace(/\/$/, "")
+  } catch {
+    return PUBLIC_BASE_URL
+  }
+}
+
 export function skillTemplate(baseUrl: string): string {
   return `---
 name: rag-notes

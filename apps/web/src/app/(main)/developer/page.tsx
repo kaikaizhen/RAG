@@ -19,7 +19,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { API_BASE_URL, describeError, getClient } from "@/lib/rag"
-import { skillTemplate } from "./skill-template"
+import { skillBaseUrl, skillTemplate } from "./skill-template"
 import { WebhooksSection } from "./webhooks"
 
 const SCOPES = [
@@ -74,7 +74,7 @@ export default function DeveloperPage() {
   const [spaceIds, setSpaceIds] = React.useState<number[]>([])
   const [expiry, setExpiry] = React.useState("90")
 
-  const baseUrl = API_BASE_URL || (typeof window === "undefined" ? "" : window.location.origin)
+  const baseUrl = skillBaseUrl(API_BASE_URL || (typeof window === "undefined" ? "" : window.location.origin))
 
   const load = React.useCallback(async () => {
     try {
