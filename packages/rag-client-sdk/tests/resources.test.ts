@@ -164,6 +164,23 @@ describe('CRUD resources', () => {
     expect(server.requests[6]!.body).toEqual({ qaItemTypeID: 3 });
   });
 
+  it('inbox 的自動更新帶基準 version、能讀自己的清單、撤回可帶 version', async () => {
+    const draft = { id: 8, spaceID: 1, question: 'q', answer: 'a', status: 'Pending', source: 'hook', sourceRef: 'r 1', version: 'd1', createAt: '2026-11-09T00:00:00Z' };
+    const server = fakeServer({
+      'PUT /api/v1/Inbox/by-source': () => ({ status: 200, body: draft }),
+      'GET /api/v1/Inbox/mine': () => ({ status: 200, body: [draft] }),
+      'DELETE /api/v1/Inbox/by-source': () => ({ status: 204, body: undefined }),
+    });
+    const client = await signedIn(server.fetch);
+
+    await client.inbox.upsertBySource({ sourceRef: 'r 1', question: 'q', answer: 'a', baseVersion: 'd1' });
+    expect((await client.inbox.listMine())[0]!.version).toBe('d1');
+    await client.inbox.deleteBySource('r 1', 'd1');
+
+    expect(server.requests[0]!.body).toEqual({ sourceRef: 'r 1', question: 'q', answer: 'a', baseVersion: 'd1' });
+    expect(server.requests[2]!.path).toBe('/api/v1/Inbox/by-source');
+  });
+
   it('notes 與 inbox.delete 走對的 method / path / body（刪除回 204 沒有內容）', async () => {
     const note = { id: 4, spaceID: 1, title: 't', content: '# c', version: 'v1', contentLength: 3, createAt: '2026-11-09T00:00:00Z', updateAt: '2026-11-09T00:00:00Z' };
     const draft = { id: 8, spaceID: 1, question: 'q', answer: 'a', status: 'Pending', source: 'web', noteID: 4, version: 'd1', createAt: '2026-11-09T00:00:00Z' };
@@ -188,7 +205,7 @@ describe('CRUD resources', () => {
     await client.notes.getBySource('skill/a b.md');
     await client.notes.create({ title: 't', content: '# c', sourceKey: 'k' });
     await client.notes.update(4, { title: 't', content: '# c', version: 'v1' });
-    await client.notes.stageBySource({ sourceKey: 'k', title: 't', content: '# c' });
+    await client.notes.stageBySource({ sourceKey: 'k', title: 't', content: '# c', baseRevision: 2 });
     await client.notes.applyPending(4, 'v1');
     await client.notes.discardPending(4);
     await client.notes.createDraft(4, { question: 'q', answer: 'a' });
