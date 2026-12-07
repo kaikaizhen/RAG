@@ -22,15 +22,14 @@ const ITEMS: NavItem[] = [
   { href: "/", label: "問答", icon: MessageSquare, match: (p) => p === "/" },
   { href: "/history", label: "歷史", icon: History, match: (p) => p.startsWith("/history") },
   // 筆記：筆記本身
-  { href: "/notes", label: "筆記", icon: FileText, match: (p) => (p === "/notes" || p.startsWith("/notes/")) && !p.startsWith("/notes/pending") },
-  // Q&A：正式的問答（知識庫管理：新增、編輯、管理已經在知識庫裡的問答）。暫存的 Q&A 在「我的」的暫存區
+  { href: "/notes", label: "筆記", icon: FileText, match: (p) => p === "/notes" || p.startsWith("/notes/") },
+  // Q&A：正式的問答與 Draft（待審）在同一個清單，用標籤分辨
   { href: "/admin-settings", label: "Q&A", icon: BookOpen, match: (p) => p === "/admin-settings" || p.startsWith("/admin-settings/"), requiresWrite: true },
   {
     href: "/me",
     label: "我的",
     icon: User,
-    // 筆記暫存區放在「我的」的「暫存區」區塊裡
-    match: (p) => ["/me", "/profile", "/developer", "/inbox", "/notes/pending"].some((base) => p === base || p.startsWith(base + "/")),
+    match: (p) => ["/me", "/profile", "/developer"].some((base) => p === base || p.startsWith(base + "/")),
   },
 ]
 
@@ -40,9 +39,9 @@ const ITEMS: NavItem[] = [
  */
 export function BottomNav() {
   const pathname = usePathname()
-  // 暫存的 Q&A 與暫存的筆記（待處理）合計，顯示在「我的」——暫存區集中在那一頁
-  const { total: pendingTotal } = usePendingCounts()
-  const badgeFor = (href: string) => (href === "/me" ? pendingTotal : 0)
+  // Draft（待處理）的數量直接標在對應的分頁上：筆記的 Draft 在「筆記」，待審的 Q&A Draft 在「Q&A」
+  const { inbox: draftQa, notes: draftNotes } = usePendingCounts()
+  const badgeFor = (href: string) => (href === "/notes" ? draftNotes : href === "/admin-settings" ? draftQa : 0)
 
   // 正式問答的管理只給有編輯權限的人；換空間時權限會變
   const [canManage, setCanManage] = React.useState(false)
@@ -111,7 +110,7 @@ export function BottomNav() {
                 <span
                   className="absolute right-1.5 top-0 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground"
                   aria-label={`${badgeFor(item.href)} 項待處理`}
-                  data-testid="me-badge"
+                  data-testid="draft-badge"
                 >
                   {badgeFor(item.href) > 99 ? "99+" : badgeFor(item.href)}
                 </span>
