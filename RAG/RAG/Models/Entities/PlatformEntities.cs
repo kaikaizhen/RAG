@@ -198,6 +198,42 @@ public class WorkspaceNote
 }
 
 /// <summary>
+/// 筆記的版本歷史（像 Git 的 commit）：每次成為正式版（建立、使用者儲存、套用 Draft、還原舊版）就留一份快照，之後可以往回看、比較、還原。
+/// 只增不改；超過保留上限的最舊版本才會被清掉。Draft（暫存版本）還不是正式版，不在歷史裡
+/// </summary>
+public class WorkspaceNoteRevision
+{
+    public int ID { get; set; }
+
+    public int NoteID { get; set; }
+
+    public int SpaceID { get; set; }
+
+    /// <summary>
+    /// 當時的正式版號（同一篇筆記內唯一）
+    /// </summary>
+    public int Revision { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    public string Content { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 誰讓它成為正式版：web（使用者自己儲存），或套用的 Draft 是哪個來源（權杖名稱）寫的
+    /// </summary>
+    public string Source { get; set; } = string.Empty;
+
+    /// <summary>
+    /// create 建立 · edit 使用者儲存 · apply 套用 Draft · restore 還原舊版 · baseline 升級前就存在的版本
+    /// </summary>
+    public string Kind { get; set; } = string.Empty;
+
+    public DateTime CreateAt { get; set; }
+
+    public virtual WorkspaceNote Note { get; set; } = null!;
+}
+
+/// <summary>
 /// 筆記資料夾：每個 Space 一棵樹，資料夾裡可以再有資料夾（深度有上限）。
 /// 同一個上層底下的名稱不重複（不分大小寫）
 /// </summary>

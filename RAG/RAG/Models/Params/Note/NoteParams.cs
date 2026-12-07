@@ -57,7 +57,7 @@ namespace RAG.Models.Params.Note
     public class StageNoteBySourceParam
     {
         /// <summary>
-        /// 固定識別（同一個 Space 內唯一）。沒有這個識別的筆記就建立；已經有，就寫入那篇的暫存版本
+        /// 固定識別（同一個 Space 內唯一）。沒有這個識別的筆記就先建立成暫存筆記（尚未有正式版，使用者套用後才成為正式版）；已經有，就寫入那篇的暫存版本
         /// </summary>
         [Required, StringLength(200, MinimumLength = 1)]
         public required string SourceKey { get; set; }
@@ -78,6 +78,13 @@ namespace RAG.Models.Params.Note
         /// </summary>
         [StringLength(500)]
         public string? FolderPath { get; set; }
+
+        /// <summary>
+        /// 這份內容是依據哪一個正式版號修改的（先用 GET /Note/by-source 讀到的 revision）。筆記已經存在時必填：
+        /// 網站上的正式版已經比它新（使用者儲存或套用過）回 409，不會用舊基準覆蓋；筆記已被刪除也回 409，不會悄悄重建。
+        /// 筆記不存在（第一次建立）時不要帶
+        /// </summary>
+        public int? BaseRevision { get; set; }
     }
 
     public class SetNoteTagsParam
@@ -142,6 +149,15 @@ namespace RAG.Models.Params.Note
         /// 你讀到的暫存 sequence；暫存在你編輯時被自動更新覆寫（sequence 前進）會得到 409
         /// </summary>
         public int Sequence { get; set; }
+    }
+
+    public class RestoreNoteRevisionParam
+    {
+        /// <summary>
+        /// 你讀到的目前正式版 version；過期會得到 409
+        /// </summary>
+        [Required, StringLength(32, MinimumLength = 1)]
+        public required string Version { get; set; }
     }
 
     public class ApplyPendingParam
