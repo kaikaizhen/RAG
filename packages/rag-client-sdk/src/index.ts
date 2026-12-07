@@ -31,6 +31,7 @@ export {
   type Draft,
   type DraftStatus,
   type Note,
+  type NoteRevision,
   type NoteSummary,
   type CreateNoteInput,
   type UpdateNoteInput,

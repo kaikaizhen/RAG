@@ -19,15 +19,16 @@ namespace RAG.Inbox
         Task<List<KnowledgeDraft>> ListAsync(string status, int? noteId = null, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// 以 (來源, sourceRef) 新增或更新「待審」的草稿。只會動到同一個來源（同一把權杖）自己建立的；
+        /// 以 sourceRef 新增或更新「待審」的草稿。任何有效的權杖都可以（不綁權杖名稱，換電腦、換權杖都能接著更新），
+        /// 但只會動到自動更新放進來的（來源不是 web）；使用者自己在網站建立的不動。
         /// 已經被接受或拒絕的不再更新（回 409，避免使用者拒絕之後又被同樣的內容打擾）
         /// </summary>
-        Task<(KnowledgeDraft Draft, bool Created)> UpsertBySourceAsync(string source, string sourceRef, string question, string answer, int? qaItemTypeId, int? noteId, CancellationToken cancellationToken = default);
+        Task<(KnowledgeDraft Draft, bool Created)> UpsertBySourceAsync(string source, string sourceRef, string question, string answer, int? qaItemTypeId, int? noteId, string? baseVersion = null, CancellationToken cancellationToken = default);
 
-        Task<KnowledgeDraft?> FindBySourceAsync(string source, string sourceRef, CancellationToken cancellationToken = default);
+        Task<KnowledgeDraft?> FindBySourceAsync(string sourceRef, CancellationToken cancellationToken = default);
 
-        /// <summary>撤回同一個來源自己建立、仍待審的草稿；本來就沒有時視為完成（回 false）；已審查過的回 409</summary>
-        Task<bool> DeleteBySourceAsync(string source, string sourceRef, CancellationToken cancellationToken = default);
+        /// <summary>撤回自動更新放進來、仍待審的草稿；本來就沒有時視為完成（回 false）；已審查過的回 409</summary>
+        Task<bool> DeleteBySourceAsync(string sourceRef, string? baseVersion = null, CancellationToken cancellationToken = default);
 
         /// <summary>修改待審草稿；有帶 version 且與目前不同時回 409。只改暫存區，不會動到已索引的知識</summary>
         Task<KnowledgeDraft> UpdateAsync(int id, string question, string answer, int? qaItemTypeId, string? version = null, CancellationToken cancellationToken = default);
@@ -108,7 +109,7 @@ namespace RAG.Inbox
             return draft;
         }
 
-        public async Task<(KnowledgeDraft Draft, bool Created)> UpsertBySourceAsync(string source, string sourceRef, string question, string answer, int? qaItemTypeId, int? noteId, CancellationToken cancellationToken = default)
+        public async Task<(KnowledgeDraft Draft, bool Created)> UpsertBySourceAsync(string source, string sourceRef, string question, string answer, int? qaItemTypeId, int? noteId, string? baseVersion = null, CancellationToken cancellationToken = default)
         {
             var space = RequireWrite();
             sourceRef = NormalizeRef(sourceRef);
@@ -117,17 +118,23 @@ namespace RAG.Inbox
             if (question.Length == 0 || answer.Length == 0) throw new HttpException(HttpStatusCode.BadRequest, "問題與答案都必填");
             await EnsureQaItemTypeAsync(qaItemTypeId, cancellationToken);
 
-            var existing = await FindLatestAsync(space, source, sourceRef, tracked: true, cancellationToken);
+            var existing = await FindLatestAsync(space, sourceRef, tracked: true, cancellationToken);
             if (existing is null)
             {
+                // 帶了基準 version 卻找不到：這題在你讀取之後被使用者刪除了，不悄悄重建
+                if (baseVersion is not null) throw new HttpException(HttpStatusCode.Conflict, "這題已在網站上被刪除或處理掉，不會重新建立；請重新讀取後再決定");
                 var created = await CreateAsync(source, question, answer, qaItemTypeId, sourceRef, noteId, cancellationToken);
                 return (created, true);
             }
             if (existing.Status == DraftStatus.Accepting) throw new HttpException(HttpStatusCode.Conflict, "這題正在處理中，請稍後");
             if (existing.Status != DraftStatus.Pending) throw new HttpException(HttpStatusCode.Conflict, "這題已經被審查過了，不再更新");
-
             var hash = HashContent(question, answer);
+            // 內容完全相同的重送（例如回應遺失後重試）視為已完成，不需要基準版本，也沒有任何覆蓋
             if (existing.ContentHash == hash && (qaItemTypeId is null || existing.QaItemTypeID == qaItemTypeId) && (noteId is null || existing.NoteID == noteId)) return (existing, false);
+
+            // 版本一致性：使用者在網站上改過這題（version 已換新）就不能用舊基準覆蓋
+            if (baseVersion is null) throw new HttpException(HttpStatusCode.BadRequest, "更新既有的暫存問題必須帶 baseVersion（先讀取最新的 version）");
+            if (baseVersion != existing.Version) throw new HttpException(HttpStatusCode.Conflict, "這題在網站上已被修改過，不覆蓋；請重新讀取最新內容，合併後再送");
 
             existing.Question = question;
             existing.Answer = answer;
@@ -139,30 +146,34 @@ namespace RAG.Inbox
             return (existing, false);
         }
 
-        public async Task<KnowledgeDraft?> FindBySourceAsync(string source, string sourceRef, CancellationToken cancellationToken = default)
+        public async Task<KnowledgeDraft?> FindBySourceAsync(string sourceRef, CancellationToken cancellationToken = default)
         {
             var space = RequireRead();
-            return await FindLatestAsync(space, source, NormalizeRef(sourceRef), tracked: false, cancellationToken);
+            return await FindLatestAsync(space, NormalizeRef(sourceRef), tracked: false, cancellationToken);
         }
 
-        public async Task<bool> DeleteBySourceAsync(string source, string sourceRef, CancellationToken cancellationToken = default)
+        public async Task<bool> DeleteBySourceAsync(string sourceRef, string? baseVersion = null, CancellationToken cancellationToken = default)
         {
             var space = RequireWrite();
-            var existing = await FindLatestAsync(space, source, NormalizeRef(sourceRef), tracked: true, cancellationToken);
+            var existing = await FindLatestAsync(space, NormalizeRef(sourceRef), tracked: true, cancellationToken);
             if (existing is null) return false;
             if (existing.Status == DraftStatus.Accepting) throw new HttpException(HttpStatusCode.Conflict, "這題正在處理中，請稍後");
             if (existing.Status != DraftStatus.Pending) throw new HttpException(HttpStatusCode.Conflict, "這題已經被審查過了，不能撤回");
+            if (baseVersion is not null && baseVersion != existing.Version) throw new HttpException(HttpStatusCode.Conflict, "這題在網站上已被修改過，不撤回；請重新讀取後再決定");
 
             _db.KnowledgeDraft.Remove(existing);
             await SaveGuardedAsync(cancellationToken);
             return true;
         }
 
-        private async Task<KnowledgeDraft?> FindLatestAsync(SpaceContext space, string source, string sourceRef, bool tracked, CancellationToken cancellationToken)
+        /// <summary>使用者自己在網站建立的草稿，來源記為 web；自動更新不動它們</summary>
+        public const string HumanSource = "web";
+
+        private async Task<KnowledgeDraft?> FindLatestAsync(SpaceContext space, string sourceRef, bool tracked, CancellationToken cancellationToken)
         {
             var query = tracked ? _db.KnowledgeDraft : _db.KnowledgeDraft.AsNoTracking();
             return await query
-                .Where(d => d.SpaceID == space.SpaceId && d.UserID == space.UserId && d.Source == source && d.SourceRef == sourceRef)
+                .Where(d => d.SpaceID == space.SpaceId && d.UserID == space.UserId && d.Source != HumanSource && d.SourceRef == sourceRef)
                 .OrderByDescending(d => d.ID)
                 .FirstOrDefaultAsync(cancellationToken);
         }

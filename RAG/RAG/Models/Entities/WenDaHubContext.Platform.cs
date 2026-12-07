@@ -13,6 +13,8 @@ public partial class WenDaHubContext
 
     public virtual DbSet<WorkspaceNote> WorkspaceNote { get; set; }
 
+    public virtual DbSet<WorkspaceNoteRevision> WorkspaceNoteRevision { get; set; }
+
     public virtual DbSet<NoteFolder> NoteFolder { get; set; }
 
     public virtual DbSet<NoteTag> NoteTag { get; set; }
@@ -90,6 +92,25 @@ public partial class WenDaHubContext
             entity.HasIndex(e => e.NoteID, "ix_draft_note");
         });
 
+        modelBuilder.Entity<WorkspaceNoteRevision>(entity =>
+        {
+            entity.HasKey(e => e.ID).HasName("PRIMARY");
+            entity.HasIndex(e => new { e.NoteID, e.Revision }, "ux_noterev_note_rev").IsUnique();
+            entity.Property(e => e.ID).HasColumnType("int(11)");
+            entity.Property(e => e.NoteID).HasColumnType("int(11)");
+            entity.Property(e => e.SpaceID).HasColumnType("int(11)");
+            entity.Property(e => e.Revision).HasColumnType("int(11)");
+            entity.Property(e => e.Title).HasMaxLength(200).UseCollation("utf8mb4_unicode_ci");
+            entity.Property(e => e.Content).HasColumnType("mediumtext").UseCollation("utf8mb4_unicode_ci");
+            entity.Property(e => e.Source).HasMaxLength(100).UseCollation("utf8mb4_unicode_ci");
+            entity.Property(e => e.Kind).HasMaxLength(20);
+            entity.Property(e => e.CreateAt).HasColumnType("datetime");
+            entity.HasOne(d => d.Note).WithMany()
+                .HasForeignKey(d => d.NoteID)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_noterev_note");
+        });
+
         modelBuilder.Entity<WorkspaceNote>(entity =>
         {
             entity.HasKey(e => e.ID).HasName("PRIMARY");
@@ -114,7 +135,8 @@ public partial class WenDaHubContext
                 .HasForeignKey(d => d.FolderID)
                 .OnDelete(DeleteBehavior.SetNull)
                 .HasConstraintName("fk_note_folder");
-            entity.Property(e => e.Revision).HasColumnType("int(11)").HasDefaultValue(1);
+            // 不能設 HasDefaultValue：EF 會把 0（尚未有正式版的暫存筆記）當成「沒填」而改用資料庫預設值 1。欄位本身的 DEFAULT 1 留在 migration 腳本
+            entity.Property(e => e.Revision).HasColumnType("int(11)");
             entity.Property(e => e.PendingTitle).HasMaxLength(200).UseCollation("utf8mb4_unicode_ci");
             entity.Property(e => e.PendingContent).HasColumnType("mediumtext").UseCollation("utf8mb4_unicode_ci");
             entity.Property(e => e.PendingSource).HasMaxLength(100).UseCollation("utf8mb4_unicode_ci");

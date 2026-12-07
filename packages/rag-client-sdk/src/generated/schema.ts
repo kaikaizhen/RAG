@@ -750,6 +750,17 @@ export interface paths {
                         "text/json": components["schemas"]["DraftVM"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
                 /** @description Not Found */
                 404: {
                     headers: {
@@ -779,6 +790,7 @@ export interface paths {
             parameters: {
                 query?: {
                     ref?: string;
+                    version?: string;
                 };
                 header?: never;
                 path?: never;
@@ -806,6 +818,43 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Inbox/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["DraftVM"][];
+                        "application/json": components["schemas"]["DraftVM"][];
+                        "text/json": components["schemas"]["DraftVM"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1351,6 +1400,28 @@ export interface paths {
                         "text/json": components["schemas"]["NoteVM"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
             };
         };
         post?: never;
@@ -1474,6 +1545,175 @@ export interface paths {
                         "text/plain": components["schemas"]["NoteVM"];
                         "application/json": components["schemas"]["NoteVM"];
                         "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteRevisionVM"][];
+                        "application/json": components["schemas"]["NoteRevisionVM"][];
+                        "text/json": components["schemas"]["NoteRevisionVM"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/{id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    revision: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteRevisionVM"];
+                        "application/json": components["schemas"]["NoteRevisionVM"];
+                        "text/json": components["schemas"]["NoteRevisionVM"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Note/{id}/revisions/{revision}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    revision: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RestoreNoteRevisionParam"];
+                    "text/json": components["schemas"]["RestoreNoteRevisionParam"];
+                    "application/*+json": components["schemas"]["RestoreNoteRevisionParam"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["NoteVM"];
+                        "application/json": components["schemas"]["NoteVM"];
+                        "text/json": components["schemas"]["NoteVM"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ErrorVM"];
+                        "application/json": components["schemas"]["ErrorVM"];
+                        "text/json": components["schemas"]["ErrorVM"];
                     };
                 };
                 /** @description Conflict */
@@ -3390,6 +3630,19 @@ export interface components {
             /** Format: int32 */
             childCount?: number;
         };
+        NoteRevisionVM: {
+            /** Format: int32 */
+            revision?: number;
+            title?: string;
+            source?: string;
+            kind?: string;
+            /** Format: date-time */
+            createAt?: string;
+            /** Format: int32 */
+            contentLength?: number;
+            isCurrent?: boolean;
+            content?: null | string;
+        };
         NoteSummaryVM: {
             /** Format: int32 */
             id?: number;
@@ -3401,6 +3654,7 @@ export interface components {
             revision?: number;
             version?: string;
             hasPending?: boolean;
+            isNew?: boolean;
             /** Format: date-time */
             pendingUpdateAt?: null | string;
             tags?: string[];
@@ -3438,6 +3692,7 @@ export interface components {
             revision?: number;
             version?: string;
             hasPending?: boolean;
+            isNew?: boolean;
             /** Format: date-time */
             pendingUpdateAt?: null | string;
             tags?: string[];
@@ -3485,6 +3740,9 @@ export interface components {
             /** Format: int32 */
             revision?: number;
         };
+        RestoreNoteRevisionParam: {
+            version: string;
+        };
         SaveSpaceParam: {
             name: string;
         };
@@ -3531,6 +3789,8 @@ export interface components {
             content: string;
             tags?: null | string[];
             folderPath?: null | string;
+            /** Format: int32 */
+            baseRevision?: null | number;
         };
         UpdateDraftParam: {
             question: string;
@@ -3598,6 +3858,7 @@ export interface components {
             /** Format: int32 */
             qaItemTypeID?: null | number;
             noteSourceKey?: null | string;
+            baseVersion?: null | string;
         };
         VerifyEmailParam: {
             token: string;

@@ -25,6 +25,11 @@ namespace RAG.Models.ViewModels.Note
         /// </summary>
         public bool HasPending { get; set; }
 
+        /// <summary>
+        /// 尚未成為正式筆記：自動更新放進來的新筆記，使用者套用之前只有暫存版本（revision 為 0，主筆記清單不顯示）
+        /// </summary>
+        public bool IsNew { get; set; }
+
         public DateTime? PendingUpdateAt { get; set; }
 
         /// <summary>
@@ -47,6 +52,43 @@ namespace RAG.Models.ViewModels.Note
         public DateTime CreateAt { get; set; }
 
         public DateTime UpdateAt { get; set; }
+    }
+
+    /// <summary>
+    /// 版本歷史的一個版本（像 Git 的一個 commit）。列表不含內文；讀單一版本才有 content
+    /// </summary>
+    public class NoteRevisionVM
+    {
+        /// <summary>
+        /// 當時的正式版號
+        /// </summary>
+        public int Revision { get; set; }
+
+        public string Title { get; set; } = string.Empty;
+
+        /// <summary>
+        /// 誰讓它成為正式版：web（使用者自己），或套用的 Draft 來自哪個來源（權杖名稱）
+        /// </summary>
+        public string Source { get; set; } = string.Empty;
+
+        /// <summary>
+        /// create 建立 · edit 使用者儲存 · apply 套用 Draft · restore 還原舊版 · baseline 升級前就存在的版本
+        /// </summary>
+        public string Kind { get; set; } = string.Empty;
+
+        public DateTime CreateAt { get; set; }
+
+        public int ContentLength { get; set; }
+
+        /// <summary>
+        /// 是不是目前的正式版（HEAD）
+        /// </summary>
+        public bool IsCurrent { get; set; }
+
+        /// <summary>
+        /// Markdown 原文；只有讀單一版本時才有
+        /// </summary>
+        public string? Content { get; set; }
     }
 
     public class NoteVM : NoteSummaryVM

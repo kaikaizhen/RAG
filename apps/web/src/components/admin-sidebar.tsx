@@ -27,15 +27,12 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
 import {
   ChevronsUpDown,
   LogOut,
   User,
   CreditCard,
-  Plus,
   FolderPlus,
-  Settings,
   BookOpen,
   Palette,
 } from "lucide-react"
@@ -46,6 +43,7 @@ import { ThemeColorPicker } from "@/components/theme-color-picker"
 import { SpaceSwitcher } from "@/components/space-switcher"
 import { Logo } from "@/components/logo"
 import { getClient, getProfile, signOut } from "@/lib/rag"
+import { SidebarNav } from "@/components/sidebar-nav"
 
 interface QAPair {
   id: string
@@ -137,11 +135,6 @@ export function AdminSidebar() {
     window.location.href = "/profile"
   }
 
-  const handleNewChat = () => {
-    // 返回到管理設定主頁
-    router.push("/admin-settings")
-  }
-
   const handleChatProject = () => {
     // 前往歷史紀錄頁面
     router.push("/admin-settings/history")
@@ -166,15 +159,6 @@ export function AdminSidebar() {
                 <Logo size={28} />
                 RAGence
               </button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                onClick={() => router.push("/admin-settings")}
-                title="設定"
-              >
-                <Settings className="h-5 w-5" />
-              </Button>
             </>
           )}
         </div>
@@ -187,18 +171,15 @@ export function AdminSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {/* 管理功能按鈕 */}
+        {/* 功能入口：和一般頁面共用同一份，順序固定 */}
+        <SidebarNav />
+
+        {/* Q&A 管理專用 */}
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton onClick={handleNewChat} tooltip="管理設定">
-                  <Plus className="h-4 w-4" />
-                  <span>新增問答</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton onClick={handleChatProject} tooltip="歷史紀錄">
+                <SidebarMenuButton onClick={handleChatProject} isActive={pathname.startsWith("/admin-settings/history")} tooltip="歷史紀錄">
                   <FolderPlus className="h-4 w-4" />
                   <span>問答紀錄</span>
                 </SidebarMenuButton>

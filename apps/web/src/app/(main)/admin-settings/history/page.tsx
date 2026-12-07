@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
+import { MobileTopBar } from "@/components/mobile-top-bar"
 import { HistorySearch } from "./HistorySearch"
 import { HistoryList, HistoryItem } from "./HistoryList"
 import { canWriteKnowledge, describeError, getClient } from "@/lib/rag"
@@ -200,6 +201,7 @@ export default function HistoryPage() {
 
   return (
     <div className="flex h-full flex-col">
+      <MobileTopBar title="問答紀錄" fallbackHref="/admin-settings" />
       {message && (
         <div
           className={`fixed top-4 right-4 left-4 z-50 flex md:left-auto items-center gap-2 rounded-lg px-4 py-3 shadow-lg ${

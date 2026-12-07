@@ -27,24 +27,16 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
 import {
   ChevronsUpDown,
   LogOut,
   User,
   CreditCard,
-  Plus,
   MessageSquare,
-  Settings,
   Trash2,
   Palette,
-  NotebookPen,
-  Inbox,
-  Code2,
-  FileText,
-  FileClock,
 } from "lucide-react"
-import { notesUrl } from "@/lib/note-sources"
+import { SidebarNav } from "@/components/sidebar-nav"
 import * as React from "react"
 import { useTheme } from "@/contexts/theme-context"
 import { ThemeColorPicker } from "@/components/theme-color-picker"
@@ -63,7 +55,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { canWriteKnowledge, getClient, getProfile, signOut } from "@/lib/rag"
+import { getClient, getProfile, signOut } from "@/lib/rag"
 
 interface ChatHistory {
   id: string
@@ -130,13 +122,7 @@ export function AppSidebar() {
   const [userInitial, setUserInitial] = React.useState<string>("使")
   const [userRole, setUserRole] = React.useState<string>("使用者")
   const [recentChats, setRecentChats] = React.useState<ChatHistory[]>([])
-  // 管理入口依目前 Space 的 knowledge.write 權限顯示（Space 切換後重新判斷）
-  const [canAccessSettings, setCanAccessSettings] = React.useState(false)
   const [pendingDelete, setPendingDelete] = React.useState<ChatHistory | null>(null)
-  // 暫存區待審筆數（給側邊欄的提示用）
-  const [inboxCount, setInboxCount] = React.useState(0)
-  // 筆記暫存區：等待處理的自動更新版本數
-  const [notePendingCount, setNotePendingCount] = React.useState(0)
   
   React.useEffect(() => {
     const profile = getProfile()
@@ -167,17 +153,7 @@ export function AppSidebar() {
     
     window.addEventListener('userDataUpdated', handleUserDataUpdate as EventListener)
     window.addEventListener('chatHistoryUpdated', handleChatHistoryUpdate)
-    canWriteKnowledge().then(setCanAccessSettings)
-    const loadInboxCount = () => getClient().inbox.list().then((list) => setInboxCount(list.length)).catch(() => setInboxCount(0))
-    loadInboxCount()
-    window.addEventListener('inboxUpdated', loadInboxCount)
-    const loadNotePendingCount = () => getClient().notes.list().then((list) => setNotePendingCount(list.filter((n) => n.hasPending).length)).catch(() => setNotePendingCount(0))
-    loadNotePendingCount()
-    window.addEventListener('notePendingUpdated', loadNotePendingCount)
     const offSpace = getClient().on('space-changed', () => {
-      canWriteKnowledge().then(setCanAccessSettings)
-      loadInboxCount()
-      loadNotePendingCount()
       setRecentChats([])
       loadChatHistory()
       window.dispatchEvent(new CustomEvent('startNewChat'))
@@ -187,8 +163,6 @@ export function AppSidebar() {
       offSpace()
       window.removeEventListener('userDataUpdated', handleUserDataUpdate as EventListener)
       window.removeEventListener('chatHistoryUpdated', handleChatHistoryUpdate)
-      window.removeEventListener('inboxUpdated', loadInboxCount)
-      window.removeEventListener('notePendingUpdated', loadNotePendingCount)
     }
   }, [])
 
@@ -208,15 +182,6 @@ export function AppSidebar() {
 
   const handleProfile = () => {
     window.location.href = "/profile"
-  }
-
-  const handleNewChat = () => {
-    // 觸發新對話事件
-    window.dispatchEvent(new CustomEvent('startNewChat'))
-  }
-
-  const handleSettings = () => {
-    window.location.href = "/admin-settings"
   }
 
   const handleChatClick = (chatId: string) => {
@@ -255,17 +220,6 @@ export function AppSidebar() {
                 <Logo size={28} />
                 RAGence
               </button>
-              {canAccessSettings && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
-                  onClick={handleSettings}
-                  title="設定"
-                >
-                  <Settings className="h-5 w-5" />
-                </Button>
-              )}
             </>
           )}
         </div>
@@ -278,71 +232,8 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {/* 新對話按鈕 */}
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton onClick={handleNewChat} tooltip="新對話">
-                  <Plus className="h-4 w-4" />
-                  <span>新對話</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Q&A 暫存區">
-                  <a href="/inbox">
-                    <Inbox className="h-4 w-4" />
-                    <span>Q&amp;A 暫存區</span>
-                    {inboxCount > 0 && (
-                      <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={`${inboxCount} 筆待審`}>
-                        {inboxCount}
-                      </span>
-                    )}
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Workspace 筆記">
-                  <a href="/notes">
-                    <FileText className="h-4 w-4" />
-                    <span>Workspace 筆記</span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="筆記暫存區">
-                  <a href="/notes/pending">
-                    <FileClock className="h-4 w-4" />
-                    <span>筆記暫存區</span>
-                    {notePendingCount > 0 && (
-                      <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={`${notePendingCount} 篇待處理`}>
-                        {notePendingCount}
-                      </span>
-                    )}
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="開發者">
-                  <a href="/developer">
-                    <Code2 className="h-4 w-4" />
-                    <span>開發者</span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              {notesUrl && (
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild tooltip="我的筆記">
-                    <a href={notesUrl} target="_blank" rel="noopener noreferrer">
-                      <NotebookPen className="h-4 w-4" />
-                      <span>我的筆記</span>
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              )}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {/* 功能入口：和 Q&A 管理頁共用同一份，順序固定 */}
+        <SidebarNav />
 
         {/* 最近的對話 */}
         <SidebarGroup>
