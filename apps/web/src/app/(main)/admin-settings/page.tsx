@@ -6,7 +6,8 @@ import type { KnowledgeStatus, QaTypeItem as ApiQaTypeItem } from "@rag/client-s
 import { Button } from "@/components/ui/button"
 import { AlertCircle, CheckCircle2, Loader2, RefreshCw } from "lucide-react"
 import { AddQAForm, QaType, QaTypeItem } from "./AddQAForm"
-import { QAList, QAPair } from "./QAList"
+import { QAList, QAPair, type QaFilter } from "./QAList"
+import { useQaDrafts } from "@/lib/use-qa-drafts"
 import { canWriteKnowledge, describeError, getClient } from "@/lib/rag"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { MobileAdmin } from "./MobileAdmin"
@@ -43,6 +44,13 @@ export default function AdminSettingsPage() {
   const [currentTypeItem, setCurrentTypeItem] = React.useState("")
   const [currentStatus, setCurrentStatus] = React.useState<KnowledgeStatus>("Verified")
   const [editingId, setEditingId] = React.useState<string | null>(null)
+  // 待審的 Draft 與正式 Q&A 同一個清單；/admin-settings?filter=draft 直接只看 Draft
+  const draftState = useQaDrafts(true)
+  const [filter, setFilter] = React.useState<QaFilter>("all")
+  React.useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("filter")
+    if (wanted === "draft" || wanted === "official") setFilter(wanted)
+  }, [])
   const [message, setMessage] = React.useState<{ type: "success" | "error"; text: string } | null>(null)
 
   // 顯示訊息
@@ -217,7 +225,7 @@ export default function AdminSettingsPage() {
 
   // 手動重新載入
   const handleRefresh = () => {
-    Promise.all([loadTypes(), loadQAPairs()])
+    Promise.all([loadTypes(), loadQAPairs(), draftState.reload()])
   }
 
   // 根據類型細項 ID 獲取名稱
@@ -305,7 +313,10 @@ export default function AdminSettingsPage() {
           qaPairs={qaPairs}
           loading={loadingQAs || loadingTypes}
           getTypeName={getTypeItemName}
-          stats={`類型 ${qaTypes.length}・細項 ${allItems.length}・問答 ${qaPairs.length}`}
+          stats={`類型 ${qaTypes.length}・細項 ${allItems.length}・正式 ${qaPairs.length}・Draft ${draftState.drafts.length}`}
+          draftState={draftState}
+          filter={filter}
+          onFilter={setFilter}
           onRefresh={handleRefresh}
           onNew={() => {
             resetForm()
@@ -356,7 +367,7 @@ export default function AdminSettingsPage() {
               整理你的問答知識庫；新增與修改後立即生效
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              類型: {qaTypes.length} • 細項: {allItems.length} • Q&A: {qaPairs.length}
+              類型: {qaTypes.length} • 細項: {allItems.length} • Q&A: 正式 {qaPairs.length} • Draft {draftState.drafts.length}
             </p>
           </div>
           <Button
@@ -385,6 +396,9 @@ export default function AdminSettingsPage() {
             onDelete={setPendingDeleteId}
             onEdit={handleEditQA}
             getTypeName={getTypeItemName}
+            draftState={draftState}
+            filter={filter}
+            onFilter={setFilter}
           />
         </div>
       </div>

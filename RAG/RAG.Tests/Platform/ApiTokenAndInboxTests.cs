@@ -101,7 +101,8 @@ namespace RAG.Tests.Platform
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/Space")).StatusCode);
 
             // 沒有掛 ApiPolicies 的 endpoint：權杖等同未登入
-            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/Question?Type=0")).StatusCode);
+            // 正式 Q&A 清單只對帶 question.read 的權杖開放（這把權杖沒有）；新增、修改、刪除一律只有登入的使用者
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/Question?Type=0")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/Question", new { qaItemTypeID = 1, question = "q", answer = "a" })).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/ApiToken")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/ApiToken", new { name = "x", scopes = new[] { "inbox.write" } })).StatusCode);

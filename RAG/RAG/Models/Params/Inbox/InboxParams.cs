@@ -52,6 +52,13 @@ namespace RAG.Models.Params.Inbox
         /// </summary>
         [StringLength(200)]
         public string? NoteSourceKey { get; set; }
+
+        /// <summary>
+        /// 這題已經存在時必填：你讀到的 version（GET /Inbox/by-source 或 /Inbox/mine）。使用者在網站上改過這題，version 就不同，
+        /// 回 409，不覆蓋人工修改。這題還不存在（第一次建立）時不要帶
+        /// </summary>
+        [StringLength(64)]
+        public string? BaseVersion { get; set; }
     }
 
     public class UpdateDraftParam

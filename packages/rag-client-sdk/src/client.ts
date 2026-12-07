@@ -40,6 +40,7 @@ export type NoteSummary = Schemas['NoteSummaryVM'];
 export type CreateNoteInput = Schemas['CreateNoteParam'];
 export type UpdateNoteInput = Schemas['UpdateNoteParam'];
 export type StageNoteBySourceInput = Schemas['StageNoteBySourceParam'];
+export type NoteRevision = Schemas['NoteRevisionVM'];
 export type PendingNote = Schemas['PendingNoteVM'];
 export type EditPendingInput = Schemas['EditPendingParam'];
 export type RelatedNote = Schemas['RelatedNoteVM'];
@@ -256,13 +257,17 @@ export class RagClient {
     accept: (id: number, input: AcceptDraftInput = {}) => this.request<Draft>('POST', `/Inbox/${pathId(id)}/accept`, { body: input }),
     reject: (id: number) => this.request<Draft>('POST', `/Inbox/${pathId(id)}/reject`, { body: {} }),
     /**
-     * 以固定識別（sourceRef）新增或更新暫存區的一題（自動更新用）：只會動到同一個來源（同一把權杖）自己建立、仍待審的那一題；
+     * 以固定識別（sourceRef）新增或更新暫存區的一題（自動更新用）：只會動到自動更新放進來（來源不是 web）、仍待審的那一題，不綁權杖名稱（換電腦、換權杖都能接著更新）；
      * 已被接受或拒絕的回 409，不再更新。
+     * 題目已存在時必須帶 baseVersion（讀到的 version）；網站上已被人工修改（version 不同）或已被刪除回 409，不會覆蓋。
      */
     upsertBySource: (input: UpsertDraftBySourceInput) => this.request<Draft>('PUT', '/Inbox/by-source', { body: input }),
     getBySource: (sourceRef: string) => this.request<Draft>('GET', `/Inbox/by-source?ref=${encodeURIComponent(sourceRef)}`),
-    /** 撤回自己建立、仍待審的那一題；本來就沒有也成功 */
-    deleteBySource: (sourceRef: string) => this.request<void>('DELETE', `/Inbox/by-source?ref=${encodeURIComponent(sourceRef)}`),
+    /** 撤回自動更新放進來、仍待審的那一題（不綁權杖名稱）；本來就沒有也成功。帶 version 時，網站上已被修改過（version 不同）會得到 409 */
+    deleteBySource: (sourceRef: string, version?: string) =>
+      this.request<void>('DELETE', `/Inbox/by-source?ref=${encodeURIComponent(sourceRef)}${version ? `&version=${encodeURIComponent(version)}` : ''}`),
+    /** 列出自動更新放進來、仍待審的題目與目前的 version（不綁權杖名稱）：更新前先讀最新狀態，更新時把 version 當 baseVersion 帶回來 */
+    listMine: () => this.request<Draft[]>('GET', '/Inbox/mine'),
     /** 刪除草稿（只動暫存區，已接受草稿產生的知識與向量不受影響）；帶 version 時，版本不同會得到 409 */
     delete: (id: number, version?: string) =>
       this.request<void>('DELETE', `/Inbox/${pathId(id)}${version ? `?version=${encodeURIComponent(version)}` : ''}`),
@@ -290,9 +295,17 @@ export class RagClient {
     /** 帶 sourceKey 時，重送相同內容會回傳原本那篇，不會重複建立 */
     create: (input: CreateNoteInput) => this.request<Note>('POST', '/Note', { body: input }),
     update: (id: number, input: UpdateNoteInput) => this.request<Note>('PUT', `/Note/${pathId(id)}`, { body: input }),
+    /** 版本歷史（像 Git log）：每次成為正式版的紀錄，由新到舊，不含內文；Draft 不在裡面 */
+    revisions: (id: number) => this.request<NoteRevision[]>('GET', `/Note/${pathId(id)}/revisions`),
+    /** 讀某一個歷史版本（含內文）；超過保留數量而被清掉的回 404 */
+    getRevision: (id: number, revision: number) => this.request<NoteRevision>('GET', `/Note/${pathId(id)}/revisions/${revision}`),
+    /** 還原成某個歷史版本：用舊內容產生新的正式版（歷史不被改寫）；version 過期回 409，目前的 Draft 會隨之失效 */
+    restoreRevision: (id: number, revision: number, version: string) =>
+      this.request<Note>('POST', `/Note/${pathId(id)}/revisions/${revision}/restore`, { body: { version } }),
     /**
      * 自動更新（Hook）用：沒有這個 sourceKey 就建立（正式版號 1）；已經有，就只寫入那篇唯一的暫存版本（覆寫，不新增），
-     * 正式內容與版號不變，所以不需要 version，也不會與使用者的儲存衝突
+     * 正式內容與版號不變，也不會與使用者的儲存衝突。
+     * 版本一致性：筆記已存在時必須帶 baseRevision（讀到的 revision）；網站上的正式版較新、筆記已被刪除、或暫存已被使用者在網站編輯過，都回 409，不覆蓋人工修改
      */
     stageBySource: (input: StageNoteBySourceInput) => this.request<Note>('PUT', '/Note/by-source', { body: input }),
     /**

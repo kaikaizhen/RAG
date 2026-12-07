@@ -2,6 +2,8 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Library.Http;
+using RAG.Authentication;
 using RAG.Authentication.ApiTokens;
 using RAG.Inbox;
 using RAG.Models.Entities;
@@ -12,6 +14,7 @@ using RAG.Models.ViewModels.Inbox;
 using RAG.Models.ViewModels.Note;
 using RAG.Notes;
 using RAG.Spaces;
+using System.Net;
 
 namespace RAG.Controllers
 {
@@ -48,6 +51,8 @@ namespace RAG.Controllers
         public async Task<IActionResult> List([FromQuery] string[]? tag, [FromQuery] int? folderId = null, [FromQuery] bool unfiled = false, [FromQuery] bool subfolders = true)
         {
             var notes = await _notes.ListAsync(HttpContext.RequestAborted);
+            // 沒有讀取 Draft 的權限：只有 Draft、還沒有正式版的新筆記整篇看不到
+            if (!CanSeeDrafts) notes = notes.Where(n => n.Revision > 0).ToList();
             var tags = await _meta.TagsForAsync(notes.Select(n => n.ID).ToList(), HttpContext.RequestAborted);
 
             // ?tag=後端&tag=重要：同時有這些標籤的筆記（不分大小寫）
@@ -68,7 +73,7 @@ namespace RAG.Controllers
             }
 
             var paths = await _folders.PathsAsync(HttpContext.RequestAborted);
-            return Ok(visible.Select(n => ToSummary(n, tags.GetValueOrDefault(n.ID), paths)).ToList());
+            return Ok(visible.Select(n => HideDraft(ToSummary(n, tags.GetValueOrDefault(n.ID), paths))).ToList());
         }
 
         /// <summary>
@@ -78,7 +83,7 @@ namespace RAG.Controllers
         [Authorize(Policy = ApiPolicies.NoteRead)]
         [ProducesResponseType(typeof(NoteVM), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> Get([FromRoute] int id) => Ok(await FullAsync(await _notes.GetAsync(id, HttpContext.RequestAborted)));
+        public async Task<IActionResult> Get([FromRoute] int id) => Ok(await FullAsync(await VisibleAsync(await _notes.GetAsync(id, HttpContext.RequestAborted))));
 
         /// <summary>
         /// 用固定識別（sourceKey）找到同一篇筆記
@@ -87,7 +92,7 @@ namespace RAG.Controllers
         [Authorize(Policy = ApiPolicies.NoteRead)]
         [ProducesResponseType(typeof(NoteVM), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> GetBySource([FromQuery] string key) => Ok(await FullAsync(await _notes.GetBySourceAsync(key, HttpContext.RequestAborted)));
+        public async Task<IActionResult> GetBySource([FromQuery] string key) => Ok(await FullAsync(await VisibleAsync(await _notes.GetBySourceAsync(key, HttpContext.RequestAborted))));
 
         /// <summary>
         /// 建立筆記。帶 sourceKey 時，同一個識別重送相同內容回傳原本那篇（200），不會重複建立；識別相同但內容不同回 409
@@ -120,19 +125,22 @@ namespace RAG.Controllers
             => Ok(await FullAsync(await _notes.UpdateAsync(id, request.Title, request.Content, request.Version, HttpContext.RequestAborted)));
 
         /// <summary>
-        /// 自動更新（Hook）用：以固定識別寫入。沒有這個識別的筆記就建立（201，正式版號 1）；已經有，就只寫入那篇唯一的
+        /// 自動更新（Hook）用：以固定識別寫入。沒有這個識別的筆記時，先建立成「尚未有正式版」的暫存筆記（201，revision 為 0、isNew 為 true，主清單不顯示，使用者在暫存區套用後才成為正式版第 1 版）；已經有，就只寫入那篇唯一的
         /// 暫存版本（200，覆寫而不是新增），正式內容、正式版號與 version 都不變，所以不需要帶版本、也不會與使用者的儲存衝突。
-        /// 內容與正式版或目前暫存相同時不做任何事
+        /// 內容與正式版或目前暫存相同時不做任何事。
+        /// 版本一致性：既有筆記必須帶 baseRevision（讀到的正式版號），網站上的正式版比它新、筆記已被刪除、或暫存版本已被使用者在網站編輯過，一律回 409，不覆蓋人工修改
         /// </summary>
         [HttpPut("by-source")]
         [Authorize(Policy = ApiPolicies.NoteWrite)]
         [EnableRateLimiting(InboxRateLimits.Write)]
         [ProducesResponseType(typeof(NoteVM), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(NoteVM), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> Stage([FromBody] StageNoteBySourceParam request)
         {
             var source = User.FindFirst(ApiTokenClaims.TokenName)?.Value ?? "web";
-            var (note, outcome) = await _notes.StageBySourceAsync(request.SourceKey, request.Title, request.Content, source, HttpContext.RequestAborted);
+            var (note, outcome) = await _notes.StageBySourceAsync(request.SourceKey, request.Title, request.Content, source, request.BaseRevision, HttpContext.RequestAborted);
             // 標籤是使用者的整理結果：只在這次是「建立」時採用，之後的自動更新不改動
             if (outcome == NoteStageOutcome.Created && request.Tags is { Count: > 0 }) await _meta.SetTagsAsync(note.ID, request.Tags, HttpContext.RequestAborted);
             if (outcome == NoteStageOutcome.Created) await PlaceAsync(note.ID, null, request.FolderPath);
@@ -164,7 +172,47 @@ namespace RAG.Controllers
             => Ok(await FullAsync(await _notes.ApplyPendingAsync(id, request.Version, HttpContext.RequestAborted)));
 
         /// <summary>
-        /// 自動更新（Hook）撤回自己寫入的暫存版本（正式版不變）。暫存版本是別人寫的、或你在網頁編輯過的回 409；沒有暫存回 200
+        /// 版本歷史（像 Git log）：這篇筆記每一次成為正式版的紀錄，由新到舊，不含內文。Draft 不在歷史裡
+        /// </summary>
+        [HttpGet("{id:int}/revisions")]
+        [Authorize(Policy = ApiPolicies.NoteRead)]
+        [ProducesResponseType(typeof(List<NoteRevisionVM>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Revisions([FromRoute] int id)
+        {
+            var note = await VisibleAsync(await _notes.GetAsync(id, HttpContext.RequestAborted));
+            var rows = await _notes.ListRevisionsAsync(id, HttpContext.RequestAborted);
+            return Ok(rows.Select(r => new NoteRevisionVM { Revision = r.Revision, Title = r.Title, Source = r.Source, Kind = r.Kind, CreateAt = r.CreateAt, ContentLength = r.ContentLength, IsCurrent = r.Revision == note.Revision }).ToList());
+        }
+
+        /// <summary>
+        /// 讀某一個歷史版本（含 Markdown 原文）
+        /// </summary>
+        [HttpGet("{id:int}/revisions/{revision:int}")]
+        [Authorize(Policy = ApiPolicies.NoteRead)]
+        [ProducesResponseType(typeof(NoteRevisionVM), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetRevision([FromRoute] int id, [FromRoute] int revision)
+        {
+            var note = await VisibleAsync(await _notes.GetAsync(id, HttpContext.RequestAborted));
+            var r = await _notes.GetRevisionAsync(id, revision, HttpContext.RequestAborted);
+            return Ok(new NoteRevisionVM { Revision = r.Revision, Title = r.Title, Source = r.Source, Kind = r.Kind, CreateAt = r.CreateAt, ContentLength = r.Content.Length, IsCurrent = r.Revision == note.Revision, Content = r.Content });
+        }
+
+        /// <summary>
+        /// 還原成某個歷史版本（只接受登入的使用者）：像 git revert，不改寫歷史，而是用舊內容產生一個新的正式版（版號加 1）。
+        /// 必須帶你讀到的目前正式版 version；目前的 Draft 會隨之失效。內容已與目前相同時什麼都不做
+        /// </summary>
+        [HttpPost("{id:int}/revisions/{revision:int}/restore")]
+        [Authorize]
+        [ProducesResponseType(typeof(NoteVM), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> RestoreRevision([FromRoute] int id, [FromRoute] int revision, [FromBody] RestoreNoteRevisionParam request)
+            => Ok(await FullAsync(await _notes.RestoreRevisionAsync(id, revision, request.Version, HttpContext.RequestAborted)));
+
+        /// <summary>
+        /// 自動更新（Hook）撤回暫存版本（任何有效的權杖都可以，不綁權杖名稱；正式版不變；從來沒有正式版的暫存筆記，撤回就是整篇移除）。暫存版本已被使用者在網頁編輯過的回 409；沒有暫存回 200
         /// </summary>
         [HttpDelete("by-source/pending")]
         [Authorize(Policy = ApiPolicies.NoteWrite)]
@@ -173,8 +221,7 @@ namespace RAG.Controllers
         [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> DiscardOwnPending([FromQuery(Name = "key")] string sourceKey)
         {
-            var source = User.FindFirst(ApiTokenClaims.TokenName)?.Value ?? "web";
-            return Ok(await FullAsync(await _notes.DiscardOwnPendingAsync(sourceKey, source, HttpContext.RequestAborted)));
+            return Ok(await AfterDiscardAsync(await _notes.DiscardAutomaticPendingAsync(sourceKey, HttpContext.RequestAborted)));
         }
 
         /// <summary>
@@ -184,7 +231,10 @@ namespace RAG.Controllers
         [Authorize]
         [ProducesResponseType(typeof(NoteVM), StatusCodes.Status200OK)]
         public async Task<IActionResult> DiscardPending([FromRoute] int id)
-            => Ok(await FullAsync(await _notes.DiscardPendingAsync(id, HttpContext.RequestAborted)));
+            => Ok(await AfterDiscardAsync(await _notes.DiscardPendingAsync(id, HttpContext.RequestAborted)));
+
+        /// <summary>從來沒有正式版（revision 0）的筆記，捨棄暫存就是整篇移除：回傳移除前的樣子（isNew、沒有暫存），不再讀資料庫</summary>
+        private async Task<NoteVM> AfterDiscardAsync(WorkspaceNote note) => note.Revision == 0 ? ToVM(note) : await FullAsync(note);
 
         /// <summary>
         /// 設定這篇筆記的標籤（完整取代原本的集合；打字即建立，不分大小寫視為同一個）。不改變內容與版號
@@ -286,6 +336,27 @@ namespace RAG.Controllers
             if (target is not null) await _folders.SetNoteFolderAsync(noteId, target, HttpContext.RequestAborted);
         }
 
+        /// <summary>
+        /// 能不能看到 Draft：登入的使用者可以；應用程式權杖要有 note.draft.read，或 note.write（寫 Draft 的人一定要能讀到自己寫的）
+        /// </summary>
+        private bool CanSeeDrafts =>
+            User.HasClaim(ApiTokenClaims.TokenUse, JwtOptions.AccessTokenUse)
+            || User.HasClaim(ApiTokenClaims.Scope, ApiTokenScopes.NoteDraftRead)
+            || User.HasClaim(ApiTokenClaims.Scope, ApiTokenScopes.NoteWrite);
+
+        /// <summary>只有 Draft、還沒有正式版的筆記，對沒有 Draft 讀取權限的人就是「不存在」</summary>
+        private Task<WorkspaceNote> VisibleAsync(WorkspaceNote note)
+            => !CanSeeDrafts && note.Revision == 0 ? throw new HttpException(HttpStatusCode.NotFound, "查無此筆記") : Task.FromResult(note);
+
+        private T HideDraft<T>(T vm) where T : NoteSummaryVM
+        {
+            if (CanSeeDrafts) return vm;
+            vm.HasPending = false;
+            vm.PendingUpdateAt = null;
+            if (vm is NoteVM full) full.Pending = null;
+            return vm;
+        }
+
         private async Task<NoteVM> FullAsync(WorkspaceNote n)
         {
             var tags = await _meta.TagsForAsync(new[] { n.ID }, HttpContext.RequestAborted);
@@ -301,7 +372,7 @@ namespace RAG.Controllers
             var (references, backlinks) = await _meta.ReferencesAsync(n.ID, HttpContext.RequestAborted);
             vm.References = references.Select(r => new RelatedNoteVM { ID = r.Id, Title = r.Title, Revision = r.Revision }).ToList();
             vm.Backlinks = backlinks.Select(r => new RelatedNoteVM { ID = r.Id, Title = r.Title, Revision = r.Revision }).ToList();
-            return vm;
+            return HideDraft(vm);
         }
 
         private static NoteSummaryVM ToSummary(WorkspaceNote n, List<string>? tags, Dictionary<int, string> paths) => new()
@@ -313,6 +384,7 @@ namespace RAG.Controllers
             Revision = n.Revision,
             Version = n.Version,
             HasPending = n.PendingContent is not null,
+            IsNew = n.Revision == 0,
             PendingUpdateAt = n.PendingUpdateAt,
             ContentLength = n.Content.Length,
             CreateAt = n.CreateAt,
@@ -331,6 +403,7 @@ namespace RAG.Controllers
             Revision = n.Revision,
             Version = n.Version,
             HasPending = n.PendingContent is not null,
+            IsNew = n.Revision == 0,
             PendingUpdateAt = n.PendingUpdateAt,
             ContentLength = n.Content.Length,
             CreateAt = n.CreateAt,

@@ -229,3 +229,32 @@ button, a, [role="button"] {
     bottom: calc(env(safe-area-inset-bottom) + 1rem);
   }
 }
+
+
+/* 捲軸：全站改成細的、低調的；內部的捲動區塊（.scroll-quiet）平時不顯示，滑鼠移上去才出現，避免版面上出現一排粗捲軸 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
+}
+.scroll-quiet {
+  scrollbar-width: none;
+}
+.scroll-quiet:hover,
+.scroll-quiet:focus-within {
+  scrollbar-width: thin;
+}
+.scroll-quiet::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+.scroll-quiet:hover::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}

@@ -52,7 +52,7 @@ namespace RAG.Controllers
 
         /// <summary>
         /// 以固定識別（sourceRef）新增或更新暫存區的一題（自動更新用；登入或權杖皆可，權杖需要 inbox.write）。
-        /// 只會更新「同一個來源（同一把權杖）自己建立、仍待審」的那一題；沒有就建立（201），有就更新（200）；
+        /// 只會更新自動更新放進來（來源不是 web）、仍待審的那一題，不綁權杖名稱；沒有就建立（201），有就更新（200）；
         /// 已經被接受或拒絕的回 409，不再更新。noteSourceKey 可指定整理自哪一篇筆記
         /// </summary>
         [HttpPut("by-source")]
@@ -61,6 +61,7 @@ namespace RAG.Controllers
         [ProducesResponseType(typeof(DraftVM), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(DraftVM), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> UpsertBySource([FromBody] UpsertDraftBySourceParam request)
         {
@@ -68,37 +69,48 @@ namespace RAG.Controllers
             int? noteId = string.IsNullOrWhiteSpace(request.NoteSourceKey)
                 ? null
                 : (await _notes.GetBySourceAsync(request.NoteSourceKey, HttpContext.RequestAborted)).ID;
-            var (draft, created) = await _inbox.UpsertBySourceAsync(source, request.SourceRef, request.Question, request.Answer, request.QaItemTypeID, noteId, HttpContext.RequestAborted);
+            var (draft, created) = await _inbox.UpsertBySourceAsync(source, request.SourceRef, request.Question, request.Answer, request.QaItemTypeID, noteId, request.BaseVersion, HttpContext.RequestAborted);
             return created ? StatusCode(StatusCodes.Status201Created, ToVM(draft)) : Ok(ToVM(draft));
         }
 
         /// <summary>
-        /// 用固定識別找回自己（同一個來源）建立的那一題；沒有回 404
+        /// 用固定識別找回自動更新放進來的那一題（任何有效的權杖都可以，不綁權杖名稱）；沒有回 404
         /// </summary>
         [HttpGet("by-source")]
-        [Authorize(Policy = ApiPolicies.InboxWrite)]
+        [Authorize(Policy = ApiPolicies.InboxRead)]
         [ProducesResponseType(typeof(DraftVM), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetBySource([FromQuery(Name = "ref")] string sourceRef)
         {
-            var source = User.FindFirst(ApiTokenClaims.TokenName)?.Value ?? "web";
-            var draft = await _inbox.FindBySourceAsync(source, sourceRef, HttpContext.RequestAborted);
+            var draft = await _inbox.FindBySourceAsync(sourceRef, HttpContext.RequestAborted);
             return Ok(ToVM(draft ?? throw new HttpException(HttpStatusCode.NotFound, "查無此草稿")));
         }
 
         /// <summary>
-        /// 撤回自己（同一個來源）建立、仍待審的那一題；本來就沒有也回 204（重送安全）；已經被審查過的回 409
+        /// 撤回自動更新放進來、仍待審的那一題（任何有效的權杖都可以）；本來就沒有也回 204（重送安全）；已經被審查過、或帶的 version 已過時的回 409
         /// </summary>
         [HttpDelete("by-source")]
         [Authorize(Policy = ApiPolicies.InboxWrite)]
         [EnableRateLimiting(InboxRateLimits.Write)]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(typeof(ErrorVM), StatusCodes.Status409Conflict)]
-        public async Task<IActionResult> DeleteBySource([FromQuery(Name = "ref")] string sourceRef)
+        public async Task<IActionResult> DeleteBySource([FromQuery(Name = "ref")] string sourceRef, [FromQuery] string? version = null)
         {
-            var source = User.FindFirst(ApiTokenClaims.TokenName)?.Value ?? "web";
-            await _inbox.DeleteBySourceAsync(source, sourceRef, HttpContext.RequestAborted);
+            await _inbox.DeleteBySourceAsync(sourceRef, version, HttpContext.RequestAborted);
             return NoContent();
+        }
+
+        /// <summary>
+        /// 列出自動更新放進來、仍待審的題目，含每題目前的 version（讀取最新狀態用；權杖需要 inbox.read 或 inbox.write）。
+        /// 不綁權杖名稱（換電腦、換權杖都能接著更新）；使用者自己在網站建立的看不到、也不會被自動更新動到
+        /// </summary>
+        [HttpGet("mine")]
+        [Authorize(Policy = ApiPolicies.InboxRead)]
+        [ProducesResponseType(typeof(List<DraftVM>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> Mine()
+        {
+            var drafts = await _inbox.ListAsync(DraftStatus.Pending, noteId: null, cancellationToken: HttpContext.RequestAborted);
+            return Ok(drafts.Where(d => d.Source != InboxService.HumanSource && d.SourceRef != null).Select(ToVM).ToList());
         }
 
         /// <summary>

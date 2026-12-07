@@ -133,10 +133,10 @@ namespace RAG.Tests.Platform
             var created = await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "proj/readme", title = "舊標題", content = "v1" });
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             var note = await Body(created);
-            Assert.Equal(1, note.GetProperty("revision").GetInt32());
+            Assert.Equal(0, note.GetProperty("revision").GetInt32()); // 新筆記先進暫存，還沒有正式版
 
-            // 改標題與內容：仍是同一篇（同一個 ID），只是進了暫存版本
-            var staged = await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "proj/readme", title = "新標題", content = "v2" });
+            // 改標題與內容：仍是同一篇（同一個 ID），只是更新那份暫存（基準版號 0）
+            var staged = await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "proj/readme", title = "新標題", content = "v2", baseRevision = 0 });
             Assert.Equal(HttpStatusCode.OK, staged.StatusCode);
             var after = await Body(staged);
             Assert.Equal(note.GetProperty("id").GetInt32(), after.GetProperty("id").GetInt32());
@@ -150,7 +150,7 @@ namespace RAG.Tests.Platform
             var hook = await TokenClientAsync(new[] { "note.read", "note.write" });
             var user = Login(SeedData.UserA);
 
-            var first = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "k", title = "標題", content = "正式內容" }));
+            var first = await Body(await user.PostAsJsonAsync("/api/v1/Note", new { sourceKey = "k", title = "標題", content = "正式內容" }));
             var id = first.GetProperty("id").GetInt32();
             var version = first.GetProperty("version").GetString();
 
@@ -158,7 +158,7 @@ namespace RAG.Tests.Platform
             JsonElement latest = default;
             foreach (var n in new[] { 1, 2, 3 })
             {
-                var r = await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "k", title = "標題", content = $"Hook 第 {n} 版" });
+                var r = await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "k", title = "標題", content = $"Hook 第 {n} 版", baseRevision = 1 });
                 Assert.Equal(HttpStatusCode.OK, r.StatusCode);
                 latest = await Body(r);
             }
@@ -174,7 +174,7 @@ namespace RAG.Tests.Platform
             Assert.False(pending.GetProperty("stale").GetBoolean());
 
             // 完全相同的內容重送：不算新的一次
-            var again = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "k", title = "標題", content = "Hook 第 3 版" }));
+            var again = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "k", title = "標題", content = "Hook 第 3 版", baseRevision = 1 }));
             Assert.Equal(3, again.GetProperty("pending").GetProperty("sequence").GetInt32());
 
             // 列表顯示有暫存
@@ -191,7 +191,9 @@ namespace RAG.Tests.Platform
             Assert.Equal(JsonValueKind.Null, savedBody.GetProperty("pending").ValueKind);
 
             // 之後 Hook 再更新：重新開始一份暫存，且知道它是根據第 2 版產生的
-            var next = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "k", title = "標題", content = "Hook 新一輪" }));
+            // 網站正式版已經是第 2 版：還拿第 1 版當基準的更新被拒（409），不會覆蓋使用者的修改
+            Assert.Equal(HttpStatusCode.Conflict, (await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "k", title = "標題", content = "Hook 新一輪", baseRevision = 1 })).StatusCode);
+            var next = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "k", title = "標題", content = "Hook 新一輪", baseRevision = 2 }));
             Assert.Equal(2, next.GetProperty("revision").GetInt32());
             Assert.Equal("使用者的內容", next.GetProperty("content").GetString());
             Assert.Equal(1, next.GetProperty("pending").GetProperty("sequence").GetInt32());
@@ -203,11 +205,11 @@ namespace RAG.Tests.Platform
         {
             var hook = await TokenClientAsync(new[] { "note.read", "note.write" });
             var user = Login(SeedData.UserA);
-            var created = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "a", title = "T", content = "v1" }));
+            var created = await Body(await user.PostAsJsonAsync("/api/v1/Note", new { sourceKey = "a", title = "T", content = "v1" }));
             var id = created.GetProperty("id").GetInt32();
 
             // 套用：暫存成為正式版，版號 +1，暫存清空；舊 version 不能再套用
-            var staged = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "a", title = "T2", content = "v2" }));
+            var staged = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "a", title = "T2", content = "v2", baseRevision = 1 }));
             var version = staged.GetProperty("version").GetString();
             var applied = await user.PostAsJsonAsync($"/api/v1/Note/{id}/pending/apply", new { version });
             Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
@@ -219,20 +221,20 @@ namespace RAG.Tests.Platform
             Assert.Equal(HttpStatusCode.Conflict, (await user.PostAsJsonAsync($"/api/v1/Note/{id}/pending/apply", new { version = body.GetProperty("version").GetString() })).StatusCode);
 
             // 捨棄：正式版不變
-            await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "a", title = "T2", content = "v3 不要的" });
+            await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "a", title = "T2", content = "v3 不要的", baseRevision = 2 });
             var discarded = await Body(await user.DeleteAsync($"/api/v1/Note/{id}/pending"));
             Assert.Equal("v2", discarded.GetProperty("content").GetString());
             Assert.False(discarded.GetProperty("hasPending").GetBoolean());
             Assert.Equal(2, discarded.GetProperty("revision").GetInt32());
 
             // 套用時正式版已被改過：409，暫存保留
-            await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "a", title = "T2", content = "v4" });
+            await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "a", title = "T2", content = "v4", baseRevision = 2 });
             var current = await Body(await user.GetAsync($"/api/v1/Note/{id}"));
             Assert.Equal(HttpStatusCode.Conflict, (await user.PostAsJsonAsync($"/api/v1/Note/{id}/pending/apply", new { version = "stale" })).StatusCode);
             Assert.True((await Body(await user.GetAsync($"/api/v1/Note/{id}"))).GetProperty("hasPending").GetBoolean());
 
             // Hook 送回與正式版相同的內容：暫存視為過時而清除
-            var same = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "a", title = "T2", content = "v2" }));
+            var same = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "a", title = "T2", content = "v2", baseRevision = 2 }));
             Assert.False(same.GetProperty("hasPending").GetBoolean());
             Assert.Equal(current.GetProperty("version").GetString(), same.GetProperty("version").GetString());
         }
@@ -242,9 +244,9 @@ namespace RAG.Tests.Platform
         {
             var hook = await TokenClientAsync(new[] { "note.read", "note.write" });
             var user = Login(SeedData.UserA);
-            var created = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "e", title = "T", content = "正式" }));
+            var created = await Body(await user.PostAsJsonAsync("/api/v1/Note", new { sourceKey = "e", title = "T", content = "正式" }));
             var id = created.GetProperty("id").GetInt32();
-            var staged = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "e", title = "T", content = "Hook 內容" }));
+            var staged = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "e", title = "T", content = "Hook 內容", baseRevision = 1 }));
             var seq = staged.GetProperty("pending").GetProperty("sequence").GetInt32();
 
             // 使用者改暫存：正式版、版號、version 都不變；sequence 前進，來源記為 web
@@ -263,13 +265,14 @@ namespace RAG.Tests.Platform
             // 用舊的 sequence 再改（例如另一個分頁、或期間被自動更新覆寫）→ 409，不會蓋掉
             Assert.Equal(HttpStatusCode.Conflict, (await user.PutAsJsonAsync($"/api/v1/Note/{id}/pending", new { title = "x", content = "x", sequence = seq })).StatusCode);
 
-            // 自動更新之後再寫入，仍然覆寫這一份（只有一份暫存）
-            var overwritten = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "e", title = "T", content = "Hook 又來了" }));
-            Assert.Equal("Hook 又來了", overwritten.GetProperty("pending").GetProperty("content").GetString());
-            Assert.Equal(seq + 2, overwritten.GetProperty("pending").GetProperty("sequence").GetInt32());
-            Assert.Equal(1, await _factory.WithDbAsync(db => db.WorkspaceNote.CountAsync()));
-            // 使用者拿著覆寫前的 sequence 編輯 → 409
-            Assert.Equal(HttpStatusCode.Conflict, (await user.PutAsJsonAsync($"/api/v1/Note/{id}/pending", new { title = "T", content = "我的", sequence = seq + 1 })).StatusCode);
+            // 使用者改過的暫存，自動更新不能蓋掉（409），暫存仍是使用者的內容
+            var blocked = await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "e", title = "T", content = "Hook 又來了", baseRevision = 1 });
+            Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+            var kept = (await Body(await user.GetAsync($"/api/v1/Note/{id}"))).GetProperty("pending");
+            Assert.Equal("使用者改過的暫存", kept.GetProperty("content").GetString());
+            Assert.Equal(seq + 1, kept.GetProperty("sequence").GetInt32());
+            // 內容完全相同的重送視為已完成，不報錯
+            Assert.Equal(HttpStatusCode.OK, (await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "e", title = "T2", content = "使用者改過的暫存", baseRevision = 1 })).StatusCode);
 
             // 編輯後套用：正式版成為使用者編輯後的內容
             var latest = await Body(await user.GetAsync($"/api/v1/Note/{id}"));
@@ -284,13 +287,13 @@ namespace RAG.Tests.Platform
         {
             var hook = await TokenClientAsync(new[] { "note.read", "note.write" });
             var user = Login(SeedData.UserA);
-            var created = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "g", title = "T", content = "正式" }));
+            var created = await Body(await user.PostAsJsonAsync("/api/v1/Note", new { sourceKey = "g", title = "T", content = "正式" }));
             var id = created.GetProperty("id").GetInt32();
 
             // 沒有暫存可編輯 → 409
             Assert.Equal(HttpStatusCode.Conflict, (await user.PutAsJsonAsync($"/api/v1/Note/{id}/pending", new { title = "T", content = "x", sequence = 0 })).StatusCode);
 
-            var staged = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "g", title = "T", content = "暫存" }));
+            var staged = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "g", title = "T", content = "暫存", baseRevision = 1 }));
             var seq = staged.GetProperty("pending").GetProperty("sequence").GetInt32();
 
             // 權杖不能編輯暫存（審查是使用者的事）；唯讀成員不行；其他 Space 找不到
@@ -423,10 +426,11 @@ namespace RAG.Tests.Platform
             var created = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "t", title = "T", content = "v1", tags = new[] { "自動" } }));
             Assert.Equal(new[] { "自動" }, created.GetProperty("tags").EnumerateArray().Select(x => x.GetString()).ToArray());
 
-            // 使用者整理成自己的分類之後，Hook 再更新不會改動標籤
+            // 使用者套用（成為正式版）並整理成自己的分類之後，Hook 再更新不會改動標籤
             var id = created.GetProperty("id").GetInt32();
+            Assert.Equal(HttpStatusCode.OK, (await user.PostAsJsonAsync($"/api/v1/Note/{id}/pending/apply", new { version = created.GetProperty("version").GetString() })).StatusCode);
             await user.PutAsJsonAsync($"/api/v1/Note/{id}/tags", new { tags = new[] { "後端" } });
-            var staged = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "t", title = "T", content = "v2", tags = new[] { "自動", "亂加" } }));
+            var staged = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "t", title = "T", content = "v2", baseRevision = 1, tags = new[] { "自動", "亂加" } }));
             Assert.Equal(new[] { "後端" }, staged.GetProperty("tags").EnumerateArray().Select(x => x.GetString()).ToArray());
         }
 
@@ -593,8 +597,8 @@ namespace RAG.Tests.Platform
 
             // 自動更新的暫存內容在套用前不算；套用之後才計入
             var hook = await TokenClientAsync(new[] { "note.read", "note.write" });
-            var created = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "ref", title = "Hook 筆記", content = "沒有引用" }));
-            var staged = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "ref", title = "Hook 筆記", content = "新增 [[索引策略]]" }));
+            var created = await Body(await user.PostAsJsonAsync("/api/v1/Note", new { sourceKey = "ref", title = "Hook 筆記", content = "沒有引用" }));
+            var staged = await Body(await hook.PutAsJsonAsync("/api/v1/Note/by-source", new { sourceKey = "ref", title = "Hook 筆記", content = "新增 [[索引策略]]", baseRevision = 1 }));
             Assert.Empty(staged.GetProperty("references").EnumerateArray());
             var applied = await Body(await user.PostAsJsonAsync($"/api/v1/Note/{Id(created)}/pending/apply", new { version = staged.GetProperty("version").GetString() }));
             Assert.Equal(new[] { "索引策略" }, Titles(applied.GetProperty("references")));

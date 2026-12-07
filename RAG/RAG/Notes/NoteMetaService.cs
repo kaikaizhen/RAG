@@ -262,7 +262,7 @@ namespace RAG.Notes
             if (parsed.Count > 0)
             {
                 var notes = await _db.WorkspaceNote.AsNoTracking()
-                    .Where(n => n.SpaceID == space.SpaceId)
+                    .Where(n => n.SpaceID == space.SpaceId && n.Revision > 0) // 還沒有正式版的暫存筆記不能被引用
                     .Select(n => new { n.ID, n.Title })
                     .ToListAsync(cancellationToken);
                 var ids = notes.Select(n => n.ID).ToHashSet();

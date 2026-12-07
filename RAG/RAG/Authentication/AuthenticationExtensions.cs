@@ -82,6 +82,9 @@ namespace RAG.Authentication
                 // 可同時接受「登入 token」與「應用程式權杖」的 endpoint：權杖必須帶有對應的 scope；登入的使用者不受 scope 限制
                 AddApiPolicy(options, ApiPolicies.KnowledgeSearch, ApiTokenScopes.KnowledgeSearch);
                 AddApiPolicy(options, ApiPolicies.InboxWrite, ApiTokenScopes.InboxWrite);
+                // 讀取暫存問答：inbox.read（只讀）或 inbox.write（寫入的人更新前一定要先讀到最新狀態，所以也能讀）
+                AddApiPolicy(options, ApiPolicies.InboxRead, ApiTokenScopes.InboxRead, ApiTokenScopes.InboxWrite);
+                AddApiPolicy(options, ApiPolicies.QuestionRead, ApiTokenScopes.QuestionRead);
                 AddApiPolicy(options, ApiPolicies.SpaceRead, ApiTokenScopes.SpaceRead);
                 AddApiPolicy(options, ApiPolicies.NoteRead, ApiTokenScopes.NoteRead);
                 AddApiPolicy(options, ApiPolicies.NoteWrite, ApiTokenScopes.NoteWrite);
@@ -121,13 +124,13 @@ namespace RAG.Authentication
             return services;
         }
 
-        private static void AddApiPolicy(AuthorizationOptions options, string name, string scope)
+        private static void AddApiPolicy(AuthorizationOptions options, string name, params string[] scopes)
         {
             options.AddPolicy(name, new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme, ApiTokenAuthenticationHandler.Scheme)
                 .RequireAuthenticatedUser()
                 .RequireAssertion(context =>
                     context.User.HasClaim(ApiTokenClaims.TokenUse, JwtOptions.AccessTokenUse)
-                    || context.User.HasClaim(ApiTokenClaims.Scope, scope))
+                    || scopes.Any(scope => context.User.HasClaim(ApiTokenClaims.Scope, scope)))
                 .Build());
         }
     }
