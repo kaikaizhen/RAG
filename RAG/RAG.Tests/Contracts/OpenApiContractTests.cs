@@ -5,8 +5,8 @@ using System.Text.Json.Nodes;
 namespace RAG.Tests.Contracts
 {
     /// <summary>
-    /// API 的 OpenAPI 文件必須與 SDK 產生型別所用的 snapshot（packages/rag-client-sdk/openapi/rag-api.v1.json）一致。
-    /// API 變更後以 UPDATE_OPENAPI_SNAPSHOT=1 執行本測試更新 snapshot，再於 SDK 執行 npm run generate。
+    /// API 的 OpenAPI 文件必須與 前端 SDK 產生型別所用的 snapshot（RAG/docs/openapi/rag-api.v1.json）一致。
+    /// API 變更後以 UPDATE_OPENAPI_SNAPSHOT=1 執行本測試更新 snapshot，再通知前端 repo 重新產生 SDK。
     /// </summary>
     public class OpenApiContractTests : IClassFixture<RagApiFactory>
     {
@@ -20,7 +20,7 @@ namespace RAG.Tests.Contracts
             {
                 if (File.Exists(Path.Combine(dir.FullName, "RAG.slnx")))
                 {
-                    return Path.GetFullPath(Path.Combine(dir.FullName, "..", "packages", "rag-client-sdk", "openapi", "rag-api.v1.json"));
+                    return Path.GetFullPath(Path.Combine(dir.FullName, "docs", "openapi", "rag-api.v1.json"));
                 }
             }
             throw new InvalidOperationException("RAG.slnx not found");
@@ -40,7 +40,7 @@ namespace RAG.Tests.Contracts
 
             Assert.True(File.Exists(path), $"OpenAPI snapshot missing: {path}");
             var snapshot = JsonNode.Parse(File.ReadAllText(path))!;
-            Assert.True(JsonNode.DeepEquals(live, snapshot), "API contract changed: run this test with UPDATE_OPENAPI_SNAPSHOT=1, then `npm run generate` in packages/rag-client-sdk");
+            Assert.True(JsonNode.DeepEquals(live, snapshot), "API contract changed: run this test with UPDATE_OPENAPI_SNAPSHOT=1, then regenerate the SDK in the frontend repo");
         }
 
         [Fact]

@@ -3,7 +3,7 @@
 // 輸出只含結構與範例，不含任何帳密或 token；登入後 token 由 Postman 的測試腳本存進 collection 變數。
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-const SOURCE = 'packages/rag-client-sdk/openapi/rag-api.v1.json';
+const SOURCE = 'RAG/docs/openapi/rag-api.v1.json';
 const OUT = 'RAG/docs';
 const PUBLIC_URL = 'https://rag.name404.com';
 const PUBLIC_PATHS = new Set(['/api/v1/Auth/Login', '/api/v1/Auth/Refresh', '/api/v1/Auth/Register', '/api/v1/Auth/VerifyEmail']);

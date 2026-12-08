@@ -645,6 +645,148 @@
           }
         },
         {
+          "name": "PUT /Inbox/by-source",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Inbox/by-source",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Inbox",
+                "by-source"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceRef\": \"string\",\n  \"question\": \"string\",\n  \"answer\": \"string\",\n  \"qaItemTypeID\": null,\n  \"noteSourceKey\": null,\n  \"baseVersion\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /Inbox/by-source",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Inbox/by-source?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Inbox",
+                "by-source"
+              ],
+              "query": [
+                {
+                  "key": "ref",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "DELETE /Inbox/by-source",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Inbox/by-source?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Inbox",
+                "by-source"
+              ],
+              "query": [
+                {
+                  "key": "ref",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "version",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "GET /Inbox/mine",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Inbox/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Inbox",
+                "mine"
+              ],
+              "query": [],
+              "variable": []
+            }
+          }
+        },
+        {
           "name": "PUT /Inbox/{id}",
           "request": {
             "method": "PUT",
@@ -681,12 +823,51 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"question\": \"string\",\n  \"answer\": \"string\",\n  \"qaItemTypeID\": null\n}",
+              "raw": "{\n  \"question\": \"string\",\n  \"answer\": \"string\",\n  \"qaItemTypeID\": null,\n  \"version\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
+            }
+          }
+        },
+        {
+          "name": "DELETE /Inbox/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Inbox/:id?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Inbox",
+                ":id"
+              ],
+              "query": [
+                {
+                  "key": "version",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
             }
           }
         },
@@ -820,6 +1001,1133 @@
       ]
     },
     {
+      "name": "筆記模組",
+      "item": [
+        {
+          "name": "GET /Note",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note"
+              ],
+              "query": [
+                {
+                  "key": "tag",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "folderId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "unfiled",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "subfolders",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "POST /Note",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"string\",\n  \"content\": \"string\",\n  \"sourceKey\": null,\n  \"tags\": null,\n  \"folderID\": null,\n  \"folderPath\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /Note/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "PUT /Note/{id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"string\",\n  \"content\": \"string\",\n  \"version\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DELETE /Note/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id"
+              ],
+              "query": [
+                {
+                  "key": "version",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /Note/by-source",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/by-source?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                "by-source"
+              ],
+              "query": [
+                {
+                  "key": "key",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "PUT /Note/by-source",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/by-source",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                "by-source"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceKey\": \"string\",\n  \"title\": \"string\",\n  \"content\": \"string\",\n  \"tags\": null,\n  \"folderPath\": null,\n  \"baseRevision\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PUT /Note/{id}/pending",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "pending"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"string\",\n  \"content\": \"string\",\n  \"sequence\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DELETE /Note/{id}/pending",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "pending"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /Note/{id}/pending/apply",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/pending/apply",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "pending",
+                "apply"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /Note/{id}/revisions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "revisions"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /Note/{id}/revisions/{revision}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/revisions/:revision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "revisions",
+                ":revision"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "revision",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /Note/{id}/revisions/{revision}/restore",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/revisions/:revision/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "revisions",
+                ":revision",
+                "restore"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "revision",
+                  "value": "1"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DELETE /Note/by-source/pending",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/by-source/pending?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                "by-source",
+                "pending"
+              ],
+              "query": [
+                {
+                  "key": "key",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "PUT /Note/{id}/tags",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/tags",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "tags"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tags\": [\n    \"string\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PUT /Note/{id}/folder",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/folder",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "folder"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"folderID\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PUT /Note/{id}/related/{otherId}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/related/:otherId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "related",
+                ":otherId"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "otherId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "DELETE /Note/{id}/related/{otherId}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/related/:otherId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "related",
+                ":otherId"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                },
+                {
+                  "key": "otherId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /Note/{id}/drafts",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/drafts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "drafts"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"string\",\n  \"answer\": \"string\",\n  \"qaItemTypeID\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /Note/{id}/drafts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/Note/:id/drafts?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "Note",
+                ":id",
+                "drafts"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /NoteFolder",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/NoteFolder",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "NoteFolder"
+              ],
+              "query": [],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "POST /NoteFolder",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/NoteFolder",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "NoteFolder"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"string\",\n  \"parentID\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PUT /NoteFolder/{id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/NoteFolder/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "NoteFolder",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"string\",\n  \"parentID\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DELETE /NoteFolder/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/NoteFolder/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "NoteFolder",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /NoteTag",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/NoteTag",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "NoteTag"
+              ],
+              "query": [],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "POST /NoteTag",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/NoteTag",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "NoteTag"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"string\",\n  \"color\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PUT /NoteTag/{id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/NoteTag/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "NoteTag",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"string\",\n  \"color\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DELETE /NoteTag/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/NoteTag/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "NoteTag",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "問題種類功能模組",
       "item": [
         {
@@ -926,6 +2234,34 @@
                   "language": "json"
                 }
               }
+            }
+          }
+        },
+        {
+          "name": "GET /QaType/readable",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Space-Id",
+                "value": "{{spaceId}}",
+                "disabled": true,
+                "description": "指定 Space；留空 / 停用則使用預設 Space"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/QaType/readable",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "QaType",
+                "readable"
+              ],
+              "query": [],
+              "variable": []
             }
           }
         },

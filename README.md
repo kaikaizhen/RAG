@@ -4,16 +4,13 @@
 
 **以語意檢索驅動的團隊知識問答平台**
 
-*.NET Web API + Python 向量服務 + Next.js 前端，每個使用者擁有獨立的知識庫 Space*
+*.NET Web API + Python 向量服務（前端在 doraeyi/ragence），每個使用者擁有獨立的知識庫 Space*
 
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Python_3.11-009688?style=flat-square&logo=fastapi&logoColor=white)
-![Next.js](https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=nextdotjs&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Qdrant](https://img.shields.io/badge/Qdrant-Vector_DB-DC244C?style=flat-square&logo=qdrant&logoColor=white)
 ![Ollama](https://img.shields.io/badge/Ollama-qwen3--embedding-000000?style=flat-square&logo=ollama&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
-![PWA](https://img.shields.io/badge/PWA-Ready-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
 
 </div>
 
@@ -29,21 +26,18 @@
 
 - 🔍 **語意檢索** — 以向量相似度找答案，不必比對關鍵字；高相似度直接回答，否則彙整多筆內容摘要
 - 🗂️ **知識庫管理** — 問題分類、分類項目、問答內容與狀態（Verified / Stale / Inferred / Superseded）
-- 🏠 **Space 隔離** — 個人 Space 與共用 Space，角色分 owner / member / viewer，授權一律由伺服器判斷；使用者可以自己建立空間（側邊欄的空間選單，或手機版「我的」→「建立新空間」），建立者是 owner，每人最多擁有 10 個
+- 🏠 **Space 隔離** — 個人 Space 與共用 Space，角色分 owner / member / viewer，授權一律由伺服器判斷；使用者可以自己建立空間（`POST /api/v1/Space`），建立者是 owner，每人最多擁有 10 個
 - 💬 **串流聊天室** — SSE 串流輸出、Markdown 渲染、程式碼高亮與複製、輸出時仍可往上捲動
 - ✉️ **自行註冊** — 信箱 + Gmail 驗證信，點連結後才建立帳號；密碼以 PBKDF2-SHA512 儲存
-- 📱 **PWA 與手機版** — 可安裝到桌面 / 手機；手機版是原生 App 式的底部分頁（問答 / 歷史 / 暫存區 / 我的），長按對話可刪除，登入保持 30 天
 - 🧩 **開放平台** — 應用程式權杖、暫存區審查、Webhook（HTTPS）與跨空間檢索，讓你自己的 AI 與服務接進來
-- 🔎 **SEO / GEO** — 使用者角度的 `/about` 介紹頁、sitemap、robots 與 `llms.txt`
-- 🧩 **共用 SDK** — `@rag/client-sdk` 封裝 API、Token 更新與串流解析
+- 🖥️ **前端分離** — 網站（含 PWA 與手機版）與 TypeScript SDK 在前端 repo [doraeyi/ragence](https://github.com/doraeyi/ragence)，這裡只提供 API 與 OpenAPI 文件
 
 ## 🏗️ 系統架構
 
 ```mermaid
 flowchart TD
-    User["使用者 / 瀏覽器"] --> Web["apps/web<br/>Next.js 前端"]
-    Web --> SDK["packages/rag-client-sdk"]
-    SDK --> API["RAG (.NET Web API)<br/>驗證・Space・知識庫・對話紀錄"]
+    User["使用者 / 瀏覽器"] --> Web["前端（doraeyi/ragence）<br/>Next.js + SDK"]
+    Web --> API["RAG (.NET Web API)<br/>驗證・Space・知識庫・對話紀錄"]
     API --> DB[("MariaDB / MySQL")]
     API -->|HTTP JSON| AI["RAG_Server (FastAPI)<br/>向量化・語意檢索"]
     AI --> Qdrant[("Qdrant 向量資料庫")]
@@ -67,7 +61,6 @@ flowchart TD
 | 向量服務 | Python 3.11、FastAPI、Uvicorn、Pydantic v2 |
 | 向量資料庫 | Qdrant（1024 維、Cosine 距離） |
 | Embedding | 遠端 Ollama `qwen3-embedding:0.6b`（`/api/embed`）；服務本身不載入本地模型 |
-| 前端 | Next.js 15、React 19、Tailwind CSS 4、react-markdown |
 | 容器化 | Docker、Docker Compose、Nginx 反向代理 |
 
 ## 📂 專案結構
@@ -80,9 +73,8 @@ RAG/                        .NET Web API
   ├ RAG.ToolRuntime/        Tool 執行
   └ RAG.Tests/              單元 / 整合測試
 RAG_Server/                 Python FastAPI 向量服務（main.py、tests/）
-apps/web/                   Next.js 前端（使用 packages/rag-client-sdk）
 apps/notes/                 學習筆記的 API + MCP：Claude 用 MCP 記筆記，同步進 Space（網站在前端 repo doraeyi/ragence）
-packages/rag-client-sdk/    共用 TypeScript client SDK
+scripts/                    export-postman.mjs（由 OpenAPI snapshot 產生 Postman 檔）
 ```
 
 後端分層採 `Controller → Service → Repository`，以 `Param → Dto → Entity → Dto → ViewModel` 的映射流程隔離各層模型。
@@ -91,7 +83,7 @@ packages/rag-client-sdk/    共用 TypeScript client SDK
 
 - .NET SDK 10
 - Python 3.11 以上
-- Node.js 20 以上（前端）
+- Node.js 22 以上（只有 `apps/notes` 與 `scripts/` 需要）
 - MySQL 8.0 / MariaDB
 - Qdrant（可用 Docker 啟動）
 - 可連線的 Ollama，並已安裝 `qwen3-embedding:0.6b`
@@ -139,15 +131,9 @@ dotnet run --project RAG/RAG.csproj
 
 預設位址 `http://localhost:5115`，Swagger 在 `http://localhost:5115/swagger`。
 
-### 3. apps/web（前端）
+### 3. 前端
 
-```bash
-cd packages/rag-client-sdk && npm install && npm run build
-cd ../../apps/web && npm install
-npm run dev                      # http://localhost:3000
-```
-
-`NEXT_PUBLIC_RAG_API_URL` 指向 API 位址；留空時前端使用同源（搭配 Nginx 反向代理）。
+前端與 TypeScript SDK 在 [doraeyi/ragence](https://github.com/doraeyi/ragence)。API 契約（OpenAPI snapshot）放在 `RAG/docs/openapi/rag-api.v1.json`，API 變更後由 `OpenApiContractTests` 以 `UPDATE_OPENAPI_SNAPSHOT=1` 更新，再到前端 repo 重新產生 SDK。
 
 ---
 
@@ -194,7 +180,7 @@ docker run -d -p 8007:8007 -e QDRANT_HOST=<qdrant-host> -e QDRANT_PORT=6333 --na
 
 | 服務 | 容器內 Port | 說明 |
 | --- | --- | --- |
-| rag-web (Next.js) | 8005 | 前端 |
+| rag-web (Next.js) | 8005 | 前端（由 ragence repo 建置） |
 | rag-api (.NET) | 8006 | 主要 API |
 | rag-ai (FastAPI) | 8007 | 向量化與檢索 |
 | Qdrant | 6333 | 向量資料庫 |
@@ -284,10 +270,10 @@ docker run -d -p 8007:8007 -e QDRANT_HOST=<qdrant-host> -e QDRANT_PORT=6333 --na
 - **暫存區**：草稿不進向量資料庫；本人在前端審查、可編輯，接受後才寫入知識庫（預設狀態 `Inferred`）。重複送出或連點只會產生一筆。
 - **Webhook**：草稿被建立 / 接受 / 拒絕時，伺服器以簽章的 **HTTPS** 請求通知使用者的網址。網址必須是公開網路上的 https（不接受 `http://`、localhost、內網與雲端中繼位址；送出時再驗證解析出的 IP，防 DNS 重綁）。請求帶 `X-RAG-Signature`（HMAC-SHA256）與時間戳，失敗依 1 分 / 5 分 / 30 分 / 2 小時 / 12 小時退避重試（共 6 次），用完標記 Dead，可手動重送；連續 5 筆都送不出去會自動停用。
 - **檢索範圍**：聊天與 `/Knowledge/search` 預設只找目前的空間；帶 `scope: "all"` 則涵蓋你所有可讀的空間（角色有 `knowledge.read`、membership 與空間都啟用；限定空間的權杖再取交集），每筆結果標明所屬空間。範圍由伺服器依 membership 決定，client 只能選「current / all」，不能指定空間編號；回查資料庫時再限制一次，即使向量服務回了範圍外的命中也會被擋掉。寫入一律只進目前的空間。
-- **在哪裡操作**：前端「開發者」頁（電腦版在側邊欄；手機版在「我的」→「開發者」）建立權杖與 Webhook、複製 Skill 範本；審查在「暫存區」。
+- **在哪裡操作**：前端（ragence）的「開發者」頁建立權杖與 Webhook、複製 Skill 範本；審查在「暫存區」。
 - **Postman**：後端 .NET 的 Collection 與 OpenAPI 在 `RAG/docs/`（先「驗證」登入，token 會自動帶入）；rag-ai 的在 `RAG_Server/docs/`。由 `node scripts/export-postman.mjs` 產生。
 
-**上線順序**：備份 → 執行 `RAG/RAG/Migrations/Scripts/20261108-api-tokens-and-inbox.sql` 與 `20261108-webhooks.sql` → 部署新版 API 與前端。順序反了，API 啟動後查不到新表會出錯。
+**上線順序**：備份 → 執行 `RAG/RAG/Migrations/Scripts/20261108-api-tokens-and-inbox.sql` 與 `20261108-webhooks.sql` → 部署新版 API 與前端（前端在 ragence repo）。順序反了，API 啟動後查不到新表會出錯。
 
 ## 🛠️ 開發與測試
 
@@ -297,10 +283,6 @@ dotnet test RAG.Tests
 
 # Python 向量服務
 cd RAG_Server && pytest
-
-# 前端與 SDK
-cd packages/rag-client-sdk && npm test
-cd apps/web && npm run build
 ```
 
 ## 🔒 安全性注意事項
