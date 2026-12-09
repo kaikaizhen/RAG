@@ -79,6 +79,8 @@ server {
 
 筆記網站在 Vercel 的設定見前端 repo。網站的 `API_URL` 設成這裡的網址（例如 `https://notes-api.doraeyi.com`），`API_TOKEN` 和這裡的 `.env` 相同。
 
+網站可以編輯和刪除既有的改動紀錄、觀念卡和一般筆記（`PATCH`／`DELETE /api/entries|concepts|articles/:id`），新增仍只透過 MCP。編輯一樣會擋疑似機密的內容，改完會標記要同步到問答。
+
 ## 登入和帳號
 
 筆記網站用 RAG 的帳號登入，帳號密碼交給 `RAG_API_URL` 驗證，這裡不存密碼。第一次登入會自動建立筆記帳號，每個人只看得到自己的筆記。

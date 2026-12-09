@@ -122,6 +122,34 @@ export interface SearchArticlesInput {
   offset?: number;
 }
 
+/** 網站上編輯觀念卡：用 id 找，可以改名；整張表單一起送，選填欄位空字串會清空。 */
+export interface UpdateConceptInput {
+  id: number;
+  term: string;
+  plain_explanation: string;
+  confidence: Confidence;
+  confirmed_by?: string;
+  why_needed?: string;
+  example?: string;
+  where_in_system?: string;
+  open_questions?: string;
+}
+
+/** 網站上編輯一般筆記：用 id 找，可以改標題；整張表單一起送。 */
+export interface UpdateArticleInput {
+  id: number;
+  title: string;
+  body: string;
+  confidence: Confidence;
+  confirmed_by?: string;
+  open_questions?: string;
+}
+
+/** 重複的名稱違反唯一索引時，轉成使用者看得懂的說明 */
+function isUniqueViolation(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: string }).code === '23505';
+}
+
 /** 一篇筆記的內文上限。問答系統會整篇回傳，太長就該拆成幾篇。 */
 export const ARTICLE_BODY_MAX = 20000;
 
@@ -663,6 +691,70 @@ export function createNotes(db: Database, ownerId: number) {
         );
         return { deleted: rows[0] };
       });
+    },
+
+    /** 網站上編輯觀念卡。和 save_concept 不同，用 id 找，所以可以改名。 */
+    async updateConcept(input: UpdateConceptInput) {
+      assertNoSecrets(input);
+      const term = input.term.trim();
+      if (!term) throw new NotesError('名詞不能空白');
+      if (!input.plain_explanation.trim()) throw new NotesError('白話解釋不能空白');
+      const confirmedBy = confirmedByFor(term, input.confidence, input.confirmed_by);
+      try {
+        const { rows } = await db.query<{ id: number; term: string }>(
+          `UPDATE concepts SET term = $3, plain_explanation = $4, confidence = $5, confirmed_by = $6,
+             why_needed = NULLIF($7::text, ''), example = NULLIF($8::text, ''),
+             where_in_system = NULLIF($9::text, ''), open_questions = NULLIF($10::text, ''), updated_at = now()
+           WHERE id = $1 AND owner_id = $2 RETURNING id, term`,
+          [input.id, ownerId, term, input.plain_explanation, input.confidence, confirmedBy,
+           input.why_needed ?? '', input.example ?? '', input.where_in_system ?? '', input.open_questions ?? ''],
+        );
+        if (!rows[0]) throw new NotesError(`找不到觀念卡 id：${input.id}`);
+        return rows[0];
+      } catch (err) {
+        if (isUniqueViolation(err)) throw new NotesError(`已經有名詞「${term}」的觀念卡`);
+        throw err;
+      }
+    },
+
+    /** 網站上用 id 刪觀念卡，連同它和改動紀錄、一般筆記、其他觀念的關聯 */
+    async deleteConceptById(input: { id: number }) {
+      return db.tx(async (q) => {
+        const { rows } = await q.query<{ id: number; term: string }>('SELECT id, term FROM concepts WHERE id = $1 AND owner_id = $2', [input.id, ownerId]);
+        const concept = rows[0];
+        if (!concept) throw new NotesError(`找不到觀念卡 id：${input.id}`);
+        await q.query('DELETE FROM entry_concepts WHERE concept_id = $1', [concept.id]);
+        await q.query('DELETE FROM article_concepts WHERE concept_id = $1', [concept.id]);
+        await q.query('DELETE FROM concept_relations WHERE $1 IN (concept_a, concept_b)', [concept.id]);
+        await q.query('DELETE FROM concepts WHERE id = $1', [concept.id]);
+        return { deleted: concept };
+      });
+    },
+
+    /** 網站上編輯一般筆記。和 save_article 不同，用 id 找，所以可以改標題；專案、模組、關聯觀念不動。 */
+    async updateArticle(input: UpdateArticleInput) {
+      assertNoSecrets(input);
+      const title = input.title.trim();
+      if (!title) throw new NotesError('標題不能空白');
+      if (!input.body.trim()) throw new NotesError('內文不能空白');
+      if (input.body.length > ARTICLE_BODY_MAX) {
+        throw new NotesError(`內文超過 ${ARTICLE_BODY_MAX} 字，請拆成幾篇，問答系統才找得準`);
+      }
+      const confirmedBy = confirmedByFor(title, input.confidence, input.confirmed_by);
+      try {
+        const { rows } = await db.query<{ id: number; title: string }>(
+          `UPDATE articles a SET title = $3, body = $4, confidence = $5, confirmed_by = $6,
+             open_questions = NULLIF($7::text, ''), updated_at = now()
+           FROM projects p
+           WHERE a.id = $1 AND p.id = a.project_id AND p.owner_id = $2 RETURNING a.id, a.title`,
+          [input.id, ownerId, title, input.body, input.confidence, confirmedBy, input.open_questions ?? ''],
+        );
+        if (!rows[0]) throw new NotesError(`找不到筆記 id：${input.id}`);
+        return rows[0];
+      } catch (err) {
+        if (isUniqueViolation(err)) throw new NotesError(`同一個專案已經有標題「${title}」的筆記`);
+        throw err;
+      }
     },
 
     /** 只有觀念卡或規則、還沒有改動紀錄的專案也要列出來，所以三種筆數都算。 */

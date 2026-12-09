@@ -15,6 +15,39 @@ const paging = {
   limit: z.coerce.number().int().min(1).max(50).optional(),
   offset: z.coerce.number().int().min(0).optional(),
 };
+const optionalText = z.string().max(20000).optional();
+const entryPatchBody = z
+  .object({
+    title: z.string().max(200),
+    what_changed: z.string().max(20000),
+    why: z.string().max(20000),
+    logic_notes: optionalText,
+    data_notes: optionalText,
+    test_status: z.enum(TEST_STATUS),
+    test_notes: optionalText,
+    how_to_explain: optionalText,
+    pr_url: z.string().max(500).optional(),
+    happened_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .partial();
+const conceptPatchBody = z.object({
+  term: z.string().max(100),
+  plain_explanation: z.string().max(20000),
+  confidence: z.enum(CONFIDENCE),
+  confirmed_by: z.string().max(100).optional(),
+  why_needed: optionalText,
+  example: optionalText,
+  where_in_system: optionalText,
+  open_questions: optionalText,
+});
+const articlePatchBody = z.object({
+  title: z.string().max(200),
+  body: z.string(),
+  confidence: z.enum(CONFIDENCE),
+  confirmed_by: z.string().max(100).optional(),
+  open_questions: optionalText,
+});
+const idParam = z.coerce.number().int().positive().max(2147483647);
 const entriesQuery = z.object({
   query: z.string().optional(),
   project: z.string().optional(),
@@ -84,6 +117,9 @@ function trackWrites(notes: Notes, onWrite: () => void): Notes {
     deleteConcept: after(notes.deleteConcept),
     saveArticle: after(notes.saveArticle),
     deleteArticle: after(notes.deleteArticle),
+    updateConcept: after(notes.updateConcept),
+    deleteConceptById: after(notes.deleteConceptById),
+    updateArticle: after(notes.updateArticle),
   };
 }
 
@@ -134,7 +170,7 @@ export function createApp(deps: { db: Database; users: Users; worker?: Pick<RagW
   // 無狀態模式沒有伺服器推播的串流，也沒有 session 可以結束。
   app.on(['GET', 'DELETE'], '/mcp', (c) => c.json({ error: 'method not allowed' }, 405, { Allow: 'POST' }));
 
-  // 給 Vercel 上的筆記網站用的 API，靠 API_TOKEN 保護。筆記只有 GET，網站就算出事也改不了筆記；
+  // 給 Vercel 上的筆記網站用的 API，靠 API_TOKEN 保護。網站可以讀、編輯和刪除既有筆記，新增仍只走 MCP；
   // 前端驗過登入 cookie 後用 X-Notes-User 告訴這裡是哪位使用者。
   app.use('/api/*', async (c, next) => {
     if (!tokenMatches(c.req.header('authorization'), deps.apiToken)) {
@@ -235,6 +271,48 @@ export function createApp(deps: { db: Database; users: Users; worker?: Pick<RagW
     const input = rulesQuery.safeParse(c.req.query());
     if (!input.success) return c.json({ error: 'invalid query' }, 400);
     return c.json(await notesOf(c.get('userId')).listRules(input.data));
+  });
+
+  // 網站上編輯學習筆記。和 MCP 一樣只動這位使用者的筆記，寫完標記要同步到問答。
+  const editable = (userId: number) => trackWrites(notesOf(userId), () => deps.worker?.markDirty(userId));
+
+  app.patch('/api/entries/:id', async (c) => {
+    const id = idParam.safeParse(c.req.param('id'));
+    const input = entryPatchBody.safeParse(await c.req.json().catch(() => null));
+    if (!id.success || !input.success) return c.json({ error: 'invalid body' }, 400);
+    return c.json(await editable(c.get('userId')).updateEntry({ id: id.data, ...input.data }));
+  });
+
+  app.delete('/api/entries/:id', async (c) => {
+    const id = idParam.safeParse(c.req.param('id'));
+    if (!id.success) return c.json({ error: 'invalid id' }, 400);
+    return c.json(await editable(c.get('userId')).deleteEntry({ id: id.data }));
+  });
+
+  app.patch('/api/concepts/:id', async (c) => {
+    const id = idParam.safeParse(c.req.param('id'));
+    const input = conceptPatchBody.safeParse(await c.req.json().catch(() => null));
+    if (!id.success || !input.success) return c.json({ error: 'invalid body' }, 400);
+    return c.json(await editable(c.get('userId')).updateConcept({ id: id.data, ...input.data }));
+  });
+
+  app.delete('/api/concepts/:id', async (c) => {
+    const id = idParam.safeParse(c.req.param('id'));
+    if (!id.success) return c.json({ error: 'invalid id' }, 400);
+    return c.json(await editable(c.get('userId')).deleteConceptById({ id: id.data }));
+  });
+
+  app.patch('/api/articles/:id', async (c) => {
+    const id = idParam.safeParse(c.req.param('id'));
+    const input = articlePatchBody.safeParse(await c.req.json().catch(() => null));
+    if (!id.success || !input.success) return c.json({ error: 'invalid body' }, 400);
+    return c.json(await editable(c.get('userId')).updateArticle({ id: id.data, ...input.data }));
+  });
+
+  app.delete('/api/articles/:id', async (c) => {
+    const id = idParam.safeParse(c.req.param('id'));
+    if (!id.success) return c.json({ error: 'invalid id' }, 400);
+    return c.json(await editable(c.get('userId')).deleteArticle({ id: id.data }));
   });
 
   app.onError((err, c) => {
