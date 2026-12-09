@@ -106,7 +106,7 @@ describe('唯讀 API', () => {
     expect(res.status).toBe(401);
   });
 
-  it('API 只能讀，不能寫', async () => {
+  it('API 不能新增筆記，新增只走 MCP', async () => {
     const res = await fetch(`${baseUrl}/api/entries`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}`, 'x-notes-user': String(ownerId) },
