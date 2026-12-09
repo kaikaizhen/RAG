@@ -9,6 +9,7 @@ import { buildMcpServer } from './mcp.js';
 import { CONFIDENCE, createNotes, listPublicNotes, SHARING, TEST_STATUS, type Notes } from './notes.js';
 import type { RagWorker } from './ragWorker.js';
 import type { Users } from './users.js';
+import { createWorkspace, type Workspace } from './workspace.js';
 
 const paging = {
   id: z.coerce.number().int().positive().optional(),
@@ -48,6 +49,10 @@ const articlePatchBody = z.object({
   open_questions: optionalText,
 });
 const idParam = z.coerce.number().int().positive().max(2147483647);
+const workspaceLinkBody = z.object({
+  token: z.string().min(16).max(500),
+  token_id: z.number().int().positive().max(2147483647),
+});
 const entriesQuery = z.object({
   query: z.string().optional(),
   project: z.string().optional(),
@@ -123,9 +128,25 @@ function trackWrites(notes: Notes, onWrite: () => void): Notes {
   };
 }
 
-export function createApp(deps: { db: Database; users: Users; worker?: Pick<RagWorker, 'markDirty' | 'tick'>; mcpToken: string; apiToken: string }) {
+export function createApp(deps: {
+  db: Database;
+  users: Users;
+  worker?: Pick<RagWorker, 'markDirty' | 'tick'>;
+  mcpToken: string;
+  apiToken: string;
+  /** 問答後端網址；有設定才能讀寫 Workspace 筆記 */
+  ragApiUrl?: string;
+  /** 測試用：換掉呼叫問答後端的 fetch */
+  ragFetch?: typeof fetch;
+}) {
   const app = new Hono<{ Variables: { userId: number } }>();
   const notesOf = (userId: number) => createNotes(deps.db, userId);
+  /** 使用者允許過才有 Workspace 筆記的讀寫；每次用到時才解密，不留在記憶體 */
+  const workspaceOf = (userId: number) => async (): Promise<Workspace | null> => {
+    if (!deps.ragApiUrl) return null;
+    const link = await deps.users.workspaceTokenFor(userId);
+    return link ? createWorkspace({ baseUrl: deps.ragApiUrl, token: link.token, fetch: deps.ragFetch }) : null;
+  };
 
   app.get('/health', async (c) => {
     try {
@@ -154,7 +175,7 @@ export function createApp(deps: { db: Database; users: Users; worker?: Pick<RagW
   // 無狀態模式：每個請求各建一組 server 和 transport，不需要 session，重啟也不會斷。
   app.post('/mcp', async (c) => {
     const userId = c.get('userId');
-    const server = buildMcpServer(trackWrites(notesOf(userId), () => deps.worker?.markDirty(userId)));
+    const server = buildMcpServer(trackWrites(notesOf(userId), () => deps.worker?.markDirty(userId)), workspaceOf(userId));
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
@@ -211,6 +232,21 @@ export function createApp(deps: { db: Database; users: Users; worker?: Pick<RagW
     if (!id.success) return c.json({ error: 'invalid id' }, 400);
     return c.json(await deps.users.revokeToken(c.get('userId'), id.data));
   });
+
+  // Workspace 筆記的授權：網站在使用者允許時建立問答的應用程式權杖，交給這裡加密保存；這裡只回傳有沒有，不回傳權杖
+  app.get('/api/workspace-link', async (c) => c.json({ ...(await deps.users.workspaceLink(c.get('userId'))), available: Boolean(deps.ragApiUrl) }));
+
+  app.put('/api/workspace-link', async (c) => {
+    const input = workspaceLinkBody.safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.json({ error: 'invalid body' }, 400);
+    if (!deps.ragApiUrl) return c.json({ error: '筆記伺服器沒有設定 RAG_API_URL，不能連結 Workspace 筆記' }, 503);
+    // 先確認這把權杖真的能用，再保存
+    await createWorkspace({ baseUrl: deps.ragApiUrl, token: input.data.token, fetch: deps.ragFetch }).listSpaces();
+    await deps.users.saveWorkspaceToken(c.get('userId'), { token: input.data.token, tokenId: input.data.token_id });
+    return c.json(await deps.users.workspaceLink(c.get('userId')));
+  });
+
+  app.delete('/api/workspace-link', async (c) => c.json(await deps.users.clearWorkspaceToken(c.get('userId'))));
 
   app.get('/api/sharing', async (c) => {
     const userId = c.get('userId');

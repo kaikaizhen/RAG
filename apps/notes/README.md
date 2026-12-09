@@ -97,6 +97,15 @@ server {
 
 問答答不出來的問題會變成「知識缺口」，Claude 可以用 `list_knowledge_gaps` 看到並提議補成筆記。
 
+## Workspace 筆記
+
+Workspace 筆記存在問答後端、跟著 Space。同一個 MCP 也能讀寫它，工具是 `list_workspace_notes`、`read_workspace_note`、`save_workspace_note_draft`。
+
+- 使用者要先在筆記網站的「連接 Claude」頁按「允許讀寫 Workspace 筆記」。網站用使用者的登入向問答後端建立一把應用程式權杖（`space.read`、`note.read`、`note.write`），交給這裡用 `SYNC_KEY` 加密保存。
+- 這把權杖只能讀筆記、寫 Draft：不能直接改正式版、刪除或還原，正式版一律由使用者在網站上套用。
+- 取消時網站會叫這裡刪掉權杖，再到問答後端撤銷它；使用者也可以在問答網站的「開發者」頁自己撤銷。
+- 需要 `.env` 設定 `RAG_API_URL` 和 `SYNC_KEY`。
+
 ## 備份
 
 [scripts/backup.sh](scripts/backup.sh) 由 cron 每天執行，備份存在 `apps/notes/backups/`（不進 git），保留 14 天。crontab 範例，路徑換成主機上 RAG repo 的位置：

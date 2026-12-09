@@ -2,6 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { NotesError } from './errors.js';
 import { ARTICLE_BODY_MAX, CONFIDENCE, TEST_STATUS, type Notes } from './notes.js';
+import { assertNoSecrets } from './secretGuard.js';
+import type { Workspace } from './workspace.js';
 
 const NO_SECRETS = '不要放密碼、連線字串、token 或真實個資；含有疑似機密內容的寫入會被拒絕。';
 
@@ -39,9 +41,19 @@ export const INSTRUCTIONS = `這是使用者的學習筆記，用來記錄程式
 - 商業規則只要沒問過同事，就標 code_inferred，不確定的地方寫進 open_questions。回答時也要說明可信度，不可把推測說成事實。
 - 不要放密碼、連線字串、token 或真實個資。
 - 專案或模組被自動建立時，請確認不是打錯名稱。
-- 開始工作時可以用 list_knowledge_gaps 看使用者問過但答不出來的問題。做到相關內容時，主動提議把答案記成筆記，記好後用 resolve_knowledge_gap 關閉。`;
+- 開始工作時可以用 list_knowledge_gaps 看使用者問過但答不出來的問題。做到相關內容時，主動提議把答案記成筆記，記好後用 resolve_knowledge_gap 關閉。
+- 上面是使用者自己的學習筆記。Workspace 筆記是另一種：存在問答系統、跟著空間（Space），和成員一起整理的 Markdown 文件。使用者提到 Workspace 筆記、團隊筆記或某個空間的筆記時，才用 list_workspace_notes、read_workspace_note、save_workspace_note_draft。
+- Workspace 筆記只能寫成 Draft，要使用者在網站上套用才會變成正式版。寫之前先讀現有內容，寫完告訴使用者去網站審。`;
 
-export function buildMcpServer(notes: Notes): McpServer {
+/** 問答後端 Workspace 筆記內文的上限（NoteLimits.MaxContent） */
+const WORKSPACE_CONTENT_MAX = 200_000;
+
+/** 還沒在網站上允許時，Workspace 筆記的工具回傳這段說明 */
+export const WORKSPACE_NOT_LINKED =
+  '還沒允許 Claude 讀寫 Workspace 筆記。請使用者到筆記網站的「連接 Claude」頁，按「允許讀寫 Workspace 筆記」。';
+
+/** workspace：使用者允許過才有；沒有時 Workspace 筆記的工具會說明怎麼開啟 */
+export function buildMcpServer(notes: Notes, workspace?: () => Promise<Workspace | null>): McpServer {
   const server = new McpServer({ name: 'learning-notes', version: '0.1.0' }, { instructions: INSTRUCTIONS });
 
   server.registerTool(
@@ -305,6 +317,80 @@ export function buildMcpServer(notes: Notes): McpServer {
       },
     },
     (input) => respond(() => notes.resolveGap(input)),
+  );
+
+  const withWorkspace = async <T>(run: (ws: Workspace) => Promise<T>) => {
+    const ws = workspace ? await workspace() : null;
+    if (!ws) throw new NotesError(WORKSPACE_NOT_LINKED);
+    return run(ws);
+  };
+  const spaceId = z.number().int().positive().optional().describe('空間編號；不給就用預設空間。list_workspace_notes 會列出可用的空間');
+
+  server.registerTool(
+    'list_workspace_notes',
+    {
+      title: '列出 Workspace 筆記',
+      description:
+        '列出某個空間的 Workspace 筆記（問答系統裡、和成員共用的 Markdown 筆記），不含內文。' +
+        'query 比對標題、資料夾和標籤，多個關鍵字用空白分開、都要符合。回傳也會列出可用的空間。',
+      inputSchema: {
+        space_id: spaceId,
+        query: z.string().optional().describe('關鍵字'),
+        tag: z.string().optional().describe('只看有這個標籤的'),
+        limit: z.number().int().min(1).max(100).optional().describe('最多回傳幾筆，預設 30'),
+      },
+    },
+    (input) =>
+      respond(() =>
+        withWorkspace(async (ws) => {
+          const [spaces, { space, notes: found }] = await Promise.all([ws.listSpaces(), ws.listNotes(input)]);
+          const limited = found.slice(0, input.limit ?? 30);
+          return { space, spaces, total: found.length, notes: limited };
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'read_workspace_note',
+    {
+      title: '讀一篇 Workspace 筆記',
+      description: '讀 Workspace 筆記的正式內容；有 Draft 時一併回傳。改寫之前先讀，才知道目前的 revision 和內容。',
+      inputSchema: {
+        id: z.number().int().positive().describe('list_workspace_notes 回傳的 id'),
+        space_id: spaceId,
+      },
+    },
+    (input) => respond(() => withWorkspace((ws) => ws.readNote(input))),
+  );
+
+  server.registerTool(
+    'save_workspace_note_draft',
+    {
+      title: '把內容寫成 Workspace 筆記的 Draft',
+      description:
+        '用固定識別 source_key 寫入 Workspace 筆記的 Draft，不會直接改正式版，要使用者在網站上套用。' +
+        '沒有這個 source_key 的筆記時，建立一篇只有 Draft 的新筆記；已經有就覆寫那篇唯一的 Draft。' +
+        '改既有筆記時一定要帶 base_revision（read_workspace_note 讀到的 revision）；網站上有更新的版本、或 Draft 已被使用者改過時會被拒絕，不會蓋掉人工修改。' +
+        '只能改帶有 source_key 的筆記（也就是由這裡建立的）；使用者在網站上直接建立的筆記請請使用者自己改。' +
+        NO_SECRETS,
+      inputSchema: {
+        source_key: z.string().trim().min(1).max(200).describe('這篇筆記固定的識別，例如 claude/部署流程；同一篇每次都用同一個'),
+        title: text.max(200).describe('標題'),
+        content: z.string().min(1).max(WORKSPACE_CONTENT_MAX).describe('完整的 Markdown 內文（不是差異）'),
+        base_revision: z.number().int().min(0).optional().describe('改既有筆記時必填：讀到的 revision'),
+        tags: z.array(z.string().trim().min(1).max(50)).max(20).optional().describe('標籤'),
+        folder_path: z.string().trim().max(500).optional().describe('資料夾路徑，例如 部署/伺服器'),
+        space_id: spaceId,
+      },
+    },
+    (input) =>
+      respond(() =>
+        withWorkspace(async (ws) => {
+          assertNoSecrets(input);
+          const result = await ws.stageNote(input);
+          return { ...result, next: '已寫成 Draft。請使用者到筆記網站的 Workspace 筆記看過並套用，才會成為正式版。' };
+        }),
+      ),
   );
 
   return server;
