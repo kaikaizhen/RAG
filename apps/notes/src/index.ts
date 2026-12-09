@@ -16,7 +16,7 @@ const worker =
   config.syncKey && config.ragApiUrl
     ? createRagWorker({ db, users, clientFor: httpClientFactory(config.ragApiUrl), publicSpace: config.publicSpace })
     : undefined;
-const app = createApp({ db, users, worker, mcpToken: config.mcpToken, apiToken: config.apiToken });
+const app = createApp({ db, users, worker, mcpToken: config.mcpToken, apiToken: config.apiToken, ragApiUrl: config.ragApiUrl });
 if (worker) {
   await worker.markAllDirty();
   setInterval(() => void worker.tick().catch((err) => console.error('背景同步失敗:', err)), 60_000).unref();

@@ -46,6 +46,50 @@ export function createUsers(db: Database, ownerRagUserId?: number, syncKey?: str
       await db.query('UPDATE users SET rag_refresh_enc = NULL WHERE id = $1', [userId]);
     },
 
+    /**
+     * Workspace 筆記用的問答權杖（使用者在網站上允許時建立，只能讀筆記、寫 Draft）。
+     * 和 refresh token 一樣用 SYNC_KEY 加密；沒有金鑰就不能保存，免得明文留在資料庫。
+     */
+    async saveWorkspaceToken(userId: number, link: { token: string; tokenId: number }) {
+      if (!syncKey) throw new NotesError('筆記伺服器沒有設定 SYNC_KEY，無法保存 Workspace 筆記的授權');
+      await db.query('UPDATE users SET rag_api_token_enc = $2, rag_api_token_id = $3 WHERE id = $1', [userId, encrypt(link.token, syncKey), link.tokenId]);
+    },
+
+    async workspaceTokenFor(userId: number): Promise<{ token: string; tokenId: number } | null> {
+      if (!syncKey) return null;
+      const { rows } = await db.query<{ rag_api_token_enc: string | null; rag_api_token_id: number | null }>(
+        'SELECT rag_api_token_enc, rag_api_token_id FROM users WHERE id = $1',
+        [userId],
+      );
+      const row = rows[0];
+      if (!row?.rag_api_token_enc || row.rag_api_token_id === null) return null;
+      try {
+        return { token: decrypt(row.rag_api_token_enc, syncKey), tokenId: row.rag_api_token_id };
+      } catch {
+        return null; // 換過 SYNC_KEY，舊的解不開，等使用者重新允許
+      }
+    },
+
+    /** 只回傳有沒有連結和權杖編號，不回傳權杖本身 */
+    async workspaceLink(userId: number): Promise<{ linked: boolean; token_id: number | null }> {
+      const { rows } = await db.query<{ linked: boolean; token_id: number | null }>(
+        'SELECT rag_api_token_enc IS NOT NULL AS linked, rag_api_token_id AS token_id FROM users WHERE id = $1',
+        [userId],
+      );
+      return rows[0] ?? { linked: false, token_id: null };
+    },
+
+    /** 取消連結，回傳原本的權杖編號，讓網站去問答後端撤銷它 */
+    async clearWorkspaceToken(userId: number): Promise<{ token_id: number | null }> {
+      const { rows } = await db.query<{ token_id: number | null }>(
+        `UPDATE users u SET rag_api_token_enc = NULL, rag_api_token_id = NULL
+         FROM (SELECT id, rag_api_token_id AS token_id FROM users WHERE id = $1) old
+         WHERE u.id = old.id RETURNING old.token_id`,
+        [userId],
+      );
+      return { token_id: rows[0]?.token_id ?? null };
+    },
+
     async recordSync(userId: number, error: string | null) {
       await db.query(
         `UPDATE users SET rag_sync_error = $2, rag_synced_at = CASE WHEN $2::text IS NULL THEN now() ELSE rag_synced_at END WHERE id = $1`,
