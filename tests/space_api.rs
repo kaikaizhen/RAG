@@ -290,7 +290,7 @@ async fn the_create_limit_can_be_configured() {
     config.set("Jwt:SigningKey", KEY);
     config.set("SpaceManagement:CreatePerMinute", "2");
     let repo = std::sync::Arc::new(rag::db::user::InMemoryUserRepository::with(seed()));
-    let state = rag::build_state(&config, std::path::Path::new("."), rag::Dependencies { users: repo.clone(), spaces: repo, mailer: None, clock: rag::system_clock() }).unwrap();
+    let state = rag::build_state(&config, std::path::Path::new("."), rag::Dependencies { users: repo.clone(), spaces: repo, qa: std::sync::Arc::new(rag::db::qa::InMemoryQaTypeRepository::default()), mailer: None, clock: rag::system_clock() }).unwrap();
     let t = state.tokens.issue("1").unwrap().0;
     let app = rag::routes(state);
     let post = |name: &'static str| {
@@ -310,7 +310,7 @@ async fn the_create_limit_rejects_invalid_configuration_at_startup() {
     for bad in ["abc", "0", "-1"] {
         config.set("SpaceManagement:CreatePerMinute", bad);
         let repo = std::sync::Arc::new(rag::db::user::InMemoryUserRepository::default());
-        assert!(rag::build_state(&config, std::path::Path::new("."), rag::Dependencies { users: repo.clone(), spaces: repo, mailer: None, clock: rag::system_clock() }).is_err(), "{bad}");
+        assert!(rag::build_state(&config, std::path::Path::new("."), rag::Dependencies { users: repo.clone(), spaces: repo, qa: std::sync::Arc::new(rag::db::qa::InMemoryQaTypeRepository::default()), mailer: None, clock: rag::system_clock() }).is_err(), "{bad}");
     }
 }
 

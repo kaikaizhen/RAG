@@ -4,6 +4,7 @@ pub mod context;
 pub mod management;
 pub mod resolver;
 pub mod roles;
+pub mod scope;
 
 pub use context::{SpaceExecution, SpaceRejection};
 pub use management::SpaceManagement;

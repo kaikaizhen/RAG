@@ -342,7 +342,7 @@ fn enabling_registration_without_mail_or_with_a_bad_url_fails_at_startup() {
         config.add_json_str(&json!({ "Registration": registration }).to_string()).unwrap();
         let repo = std::sync::Arc::new(rag::db::user::InMemoryUserRepository::default());
         let mail: Option<std::sync::Arc<dyn rag::registration::mailer::Mailer>> = mailer.then(|| std::sync::Arc::new(FakeMailer::default()) as _);
-        rag::build_state(&config, std::path::Path::new("."), rag::Dependencies { users: repo.clone(), spaces: repo, mailer: mail, clock: rag::system_clock() }).map(|_| ())
+        rag::build_state(&config, std::path::Path::new("."), rag::Dependencies { users: repo.clone(), spaces: repo, qa: std::sync::Arc::new(rag::db::qa::InMemoryQaTypeRepository::default()), mailer: mail, clock: rag::system_clock() }).map(|_| ())
     };
     assert!(build(json!({ "Enabled": true, "VerifyUrlBase": "https://web.test/v" }), true).is_ok());
     assert!(build(json!({ "Enabled": true, "VerifyUrlBase": "https://web.test/v" }), false).unwrap_err().to_string().contains("寄信"));

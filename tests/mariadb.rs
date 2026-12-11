@@ -1,5 +1,5 @@
 //! 對真實 MariaDB 的整合測試。預設跳過；要執行請設定 `RAG_TEST_MYSQL`（用完即丟的測試資料庫，**不要指向正式資料庫**，
-//! 測試會刪除並重建 `UserCache`、`Space`、`AccountSpace`）：
+//! 測試會刪除並重建 `UserCache`、`Space`、`AccountSpace`、`QaType`、`QaItemType`、`Questions`）：
 //!
 //! ```sh
 //! RAG_TEST_MYSQL='Server=127.0.0.1;Port=13306;Database=librs_test;User=root;Password=testpw;CharSet=utf8mb4;' cargo test --test mariadb
@@ -18,6 +18,7 @@ use lib_app::{
 use rag::{
     Dependencies,
     db::{
+        qa::{DeleteOutcome, MySqlQaTypeRepository, Names, QaTypeRepository},
         space::MySqlSpaceRepository,
         user::{CreateOutcome, MySqlUserRepository, NewUser, UserRepository},
     },
@@ -47,11 +48,12 @@ async fn connect() -> Option<(Db, tokio::sync::MutexGuard<'static, ()>)> {
     let guard = GATE.lock().await;
     let db = Db::connect(&DbOptions::from_connection_string(&cs).unwrap()).await.unwrap();
     // 先刪有外鍵的表，再重建
-    for t in ["AccountSpace", "Space", "UserCache"] {
+    for t in ["Questions", "QaItemType", "QaType", "AccountSpace", "Space", "UserCache"] {
         sqlx::query(&format!("DROP TABLE IF EXISTS `{t}`")).execute(db.pool()).await.unwrap();
     }
     run_script(&db, include_str!("schema/user_cache.sql")).await;
     run_script(&db, include_str!("schema/space.sql")).await;
+    run_script(&db, include_str!("schema/qa.sql")).await;
     Some((db, guard))
 }
 
@@ -89,7 +91,7 @@ fn app(db: &Db, registration: bool) -> App {
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), spaces: Arc::new(MySqlSpaceRepository::new(db.clone())), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
+        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), spaces: Arc::new(MySqlSpaceRepository::new(db.clone())), qa: Arc::new(rag::db::qa::MySqlQaTypeRepository::new(db.clone())), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
     )
     .unwrap();
     let router = rag::routes(state)
@@ -326,4 +328,73 @@ async fn space_repository_against_real_mariadb() {
     // 失敗（超過上限）的請求沒有留下孤兒空間
     let orphans: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM Space s WHERE s.Name = '再一個' OR s.Name = '並行' AND NOT EXISTS (SELECT 1 FROM AccountSpace a WHERE a.SpaceID = s.ID)").fetch_one(db.pool()).await.unwrap();
     assert_eq!(orphans, 0);
+}
+
+fn names(zh: &str, en: &str, other: &str) -> Names {
+    Names { zh: zh.into(), en: en.into(), other: other.into() }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn qa_type_repository_against_real_mariadb() {
+    let Some((db, _gate)) = connect().await else { return };
+    let repo = MySqlQaTypeRepository::new(db.clone());
+    let user = insert(&db, "userA", "passA", Some("甲")).await;
+    let space_a = sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES ('a', 'A', 1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let space_b = sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES ('b', 'B', 1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+
+    // 新增、列出（只有啟用的、只有這個空間的、依編號）
+    repo.create_type(space_a, names("帳務", "Billing", "Facturación")).await.unwrap();
+    repo.create_type(space_a, names("乙", "B", "B")).await.unwrap();
+    repo.create_type(space_b, names("別人", "X", "X")).await.unwrap();
+    let types = repo.types(space_a).await.unwrap();
+    assert_eq!(types.iter().map(|t| t.name_zh.as_deref().unwrap()).collect::<Vec<_>>(), ["帳務", "乙"]);
+    assert!(types.iter().all(|t| t.is_active && t.space_id == space_a));
+    assert_eq!(types[0].name_zh.as_deref(), Some("帳務"), "中文名稱以 utf8mb4 儲存");
+    let b_type = repo.types(space_b).await.unwrap()[0].id;
+    assert_eq!(repo.types_in_spaces(&[space_a, space_b]).await.unwrap().len(), 3);
+    assert!(repo.types_in_spaces(&[]).await.unwrap().is_empty());
+
+    // 更新：只動自己空間的；沒變動的更新也算成功；別的空間或不存在回 false
+    let a1 = types[0].id;
+    assert!(repo.update_type(space_a, a1, names("帳務", "Billing", "Facturación"), true).await.unwrap(), "值完全一樣也要算找到");
+    assert!(repo.update_type(space_a, a1, names("改", "Changed", "Cambiado"), false).await.unwrap());
+    assert!(!repo.update_type(space_a, b_type, names("搶", "x", "x"), true).await.unwrap(), "別的空間的種類不能改");
+    assert!(!repo.update_type(space_a, 987_654, names("x", "x", "x"), true).await.unwrap());
+    assert_eq!(repo.types(space_a).await.unwrap().len(), 1, "停用後不再列出");
+    assert_eq!(repo.types(space_b).await.unwrap()[0].name_zh.as_deref(), Some("別人"));
+
+    // 名稱超過 20 個字：資料庫是寬鬆模式，會被截斷而不是報錯（與既有行為一致）
+    repo.create_type(space_a, names(&"長".repeat(25), &"e".repeat(25), "o")).await.unwrap();
+    let long = repo.types(space_a).await.unwrap().into_iter().find(|t| t.name_en.as_deref().is_some_and(|n| n.starts_with("eee"))).unwrap();
+    assert_eq!((long.name_zh.unwrap().chars().count(), long.name_en.unwrap().len()), (20, 20));
+
+    // 細項
+    let t1 = repo.types(space_a).await.unwrap()[0].id;
+    assert!(repo.type_in_space(space_a, t1).await.unwrap() && !repo.type_in_space(space_a, b_type).await.unwrap());
+    repo.create_item(t1, names("退款", "Refund", "Reembolso")).await.unwrap();
+    repo.create_item(t1, names("發票", "Invoice", "Factura")).await.unwrap();
+    repo.create_item(b_type, names("別人的細項", "x", "x")).await.unwrap();
+    let items = repo.items(space_a).await.unwrap();
+    assert_eq!(items.iter().map(|i| i.name_zh.as_deref().unwrap()).collect::<Vec<_>>(), ["退款", "發票"]);
+    let (i1, i2) = (items[0].id, items[1].id);
+    let foreign_item = repo.items(space_b).await.unwrap()[0].id;
+    assert!(repo.item_in_space(space_a, i1).await.unwrap() && !repo.item_in_space(space_a, foreign_item).await.unwrap());
+    assert!(!repo.update_item(space_a, foreign_item, t1, names("搶", "x", "x"), true).await.unwrap());
+    assert!(repo.update_item(space_a, i1, t1, names("退貨", "Return", "Devolución"), false).await.unwrap());
+    assert_eq!(repo.items(space_a).await.unwrap().len(), 1, "停用的細項不再列出");
+    assert!(repo.item_in_space(space_a, i1).await.unwrap(), "停用的細項仍屬於這個空間");
+
+    // 刪除：有問題在用就拒絕且什麼都不刪；沒有才刪（種類連同細項）
+    sqlx::query("INSERT INTO Questions (QaItemTypeID, UserID, SpaceID, Question, Answer) VALUES (?, ?, ?, 'q', 'a')").bind(i2).bind(user).bind(space_a).execute(db.pool()).await.unwrap();
+    assert_eq!(repo.delete_item(space_a, i2).await.unwrap(), DeleteOutcome::InUse);
+    assert_eq!(repo.delete_type(space_a, t1).await.unwrap(), DeleteOutcome::InUse);
+    assert_eq!(count(&db, "QaItemType").await, 3, "拒絕時不能刪到任何細項");
+    assert_eq!(repo.delete_item(space_a, foreign_item).await.unwrap(), DeleteOutcome::NotFound, "別的空間的細項");
+    assert_eq!(repo.delete_type(space_a, b_type).await.unwrap(), DeleteOutcome::NotFound, "別的空間的種類");
+    assert_eq!(repo.delete_item(space_a, i1).await.unwrap(), DeleteOutcome::Deleted);
+    sqlx::query("DELETE FROM Questions").execute(db.pool()).await.unwrap();
+    assert_eq!(repo.delete_type(space_a, t1).await.unwrap(), DeleteOutcome::Deleted);
+    assert_eq!(count(&db, "QaItemType").await, 1, "只剩別的空間的那一個細項");
+    assert!(!repo.type_in_space(space_a, t1).await.unwrap());
+    assert_eq!(repo.delete_type(space_a, t1).await.unwrap(), DeleteOutcome::NotFound);
 }

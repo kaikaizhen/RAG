@@ -22,7 +22,10 @@ use lib_app::{
 };
 use rag::{
     auth::CurrentUser,
-    db::user::{InMemoryUserRepository, UserCache},
+    db::{
+        qa::InMemoryQaTypeRepository,
+        user::{InMemoryUserRepository, UserCache},
+    },
     registration::mailer::Mailer,
 };
 use serde_json::{Value, json};
@@ -95,6 +98,7 @@ impl FakeMailer {
 pub struct Harness {
     pub app: Router,
     pub users: Arc<InMemoryUserRepository>,
+    pub qa: Arc<InMemoryQaTypeRepository>,
     pub tokens: SubjectState,
     pub clock: Arc<AtomicI64>,
     pub mail: Arc<FakeMailer>,
@@ -105,6 +109,7 @@ pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>
     let clock = Arc::new(AtomicI64::new(now));
     let c = clock.clone();
     let repo = Arc::new(InMemoryUserRepository::with(users));
+    let qa = Arc::new(InMemoryQaTypeRepository::default());
     let mail = Arc::new(FakeMailer::default());
     let mut config = lib_app::lib_config::Configuration::new();
     config.set("Jwt:SigningKey", KEY);
@@ -114,7 +119,7 @@ pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        rag::Dependencies { users: repo.clone(), spaces: repo.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
+        rag::Dependencies { users: repo.clone(), spaces: repo.clone(), qa: qa.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
     )
     .unwrap();
     let tokens = state.tokens.clone();
@@ -124,7 +129,7 @@ pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>
         .merge(protected)
         .layer(lib_http::catch_panic_layer())
         .layer(axum::middleware::from_fn_with_state(Arc::new(ExceptionHandlingOptions::default()), lib_http::exception_handling));
-    Harness { app, users: repo, tokens, clock, mail }
+    Harness { app, users: repo, qa, tokens, clock, mail }
 }
 
 pub fn harness_at(now: i64, users: Vec<UserCache>) -> Harness {

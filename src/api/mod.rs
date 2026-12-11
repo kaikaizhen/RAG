@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod auth_registration;
+pub mod qa_type;
 pub mod space;
 
 use axum::Router;
@@ -10,4 +11,6 @@ use crate::state::AppState;
 
 pub fn routes(space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy) -> Router<AppState> {
     Router::new().nest("/api/v1/Auth", auth::routes().merge(auth_registration::routes())).nest("/api/v1/Space", space::routes(space_create_limit))
+        .nest("/api/v1/QaType", qa_type::type_routes())
+        .nest("/api/v1/QaTypeItem", qa_type::item_routes())
 }
