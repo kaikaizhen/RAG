@@ -15,7 +15,8 @@
 | 驗證：`POST /api/v1/Auth/Login`、`Refresh`；目前使用者（`CurrentUser`） | ✅ 既有使用者的密碼與登入狀態不用重設 |
 | 自行註冊：`POST /api/v1/Auth/Register`、`VerifyEmail`（驗證信、點連結才建立帳號與個人 Space、同信箱冷卻、流量上限） | ✅ 舊系統已寄出、尚未點擊的驗證連結仍然有效 |
 | 空間：`GET /api/v1/Space`、`POST`（每人最多擁有 10 個，每分鐘 5 次）、`PUT /{id}`、`GET /current`；用 `X-Space-Id` 選擇空間，依成員資格決定權限 | ✅ |
-| 使用者（查詢／更新／刪除，刪除會牽涉問答與向量服務）、知識庫、聊天、筆記、Webhook、應用程式權杖 | 尚未移植 |
+| 問題種類與細項：`/api/v1/QaType`（含跨空間的 `GET /readable`）、`/api/v1/QaTypeItem`；缺的語言名稱由其他語言補上，仍有問題使用就不能刪（409） | ✅ |
+| 使用者（查詢／更新／刪除，刪除會牽涉問答與向量服務）、問題與向量檢索、聊天、筆記、Webhook、應用程式權杖 | 尚未移植 |
 
 ## 同時開發 LibraryRs
 
