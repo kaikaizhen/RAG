@@ -6,11 +6,26 @@ edition = "2024"
 [dependencies]
 # 共用函式庫（https://github.com/kaikaizhen/library-rs）。本機同時修改兩邊時，見 README 的「同時開發 LibraryRs」
 lib-app = { git = "https://github.com/kaikaizhen/library-rs.git", branch = "develop" }
+async-trait = "0.1"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# FromRow 的衍生巨集展開時會引用 sqlx；版本與 library-rs 一致
+sqlx = { version = "0.8", default-features = false, features = ["mysql", "macros"] }
+thiserror = "2"
 tracing = "0.1"
 
 [dev-dependencies]
+jsonwebtoken = "9"
 tower = "0.5"
+
+# 密碼雜湊（PBKDF2 要 21 萬次迭代）在除錯建置下慢很多倍，測試會因此變慢；這幾個套件固定最佳化
+[profile.dev.package.lib-password]
+opt-level = 3
+[profile.dev.package.pbkdf2]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.hmac]
+opt-level = 3

@@ -1,14 +1,25 @@
 //! RAG 後端：載入設定、組裝共用函式庫、掛上路由。
 
+pub mod api;
+pub mod auth;
+pub mod db;
+pub mod state;
+
+use std::{path::Path, sync::Arc};
+
 use axum::{Json, Router, routing::get};
 use lib_app::{
     App,
+    lib_auth::SubjectTokens,
     lib_config::{self, Configuration},
     lib_cors::CorsPolicyOptions,
     lib_http::ExceptionHandlingOptions,
     lib_logging::LoggingOptions,
+    lib_password::PasswordHasher,
 };
 use serde_json::json;
+
+use crate::{db::user::UserRepository, state::AppState};
 
 /// RAG_Server（Python 向量服務）的位址設定，設定檔區段 `RagOption`。
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -35,67 +46,25 @@ impl Default for RagOption {
     }
 }
 
-pub fn routes() -> Router {
-    Router::new().route("/health", get(|| async { Json(json!({ "status": "ok" })) }))
+pub fn routes(state: AppState) -> Router {
+    Router::new().route("/health", get(|| async { Json(json!({ "status": "ok" })) })).merge(api::routes().with_state(state))
 }
 
-/// 組裝整個應用程式。設定有誤會回傳錯誤（啟動就失敗，而不是帶病運行）。
-pub fn build_app(config: &Configuration, environment: &str) -> Result<App, Box<dyn std::error::Error>> {
+/// 組裝整個應用程式。設定有誤（金鑰、CORS…）會回傳錯誤：啟動就失敗，而不是帶病運行。
+/// `base_dir` 是預設密鑰檔 `encryption_config.json` 所在的目錄。
+pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, users: Arc<dyn UserRepository>) -> Result<App, Box<dyn std::error::Error>> {
     let logging: LoggingOptions = config.bind("Library:Logging")?;
     let cors: CorsPolicyOptions = config.bind("Library:Cors")?;
     let exceptions: ExceptionHandlingOptions = config.bind("Library:ExceptionHandling")?;
+    let state = AppState {
+        users,
+        tokens: Arc::new(SubjectTokens::new(auth::load_subject_options(config, base_dir)?)?),
+        hasher: Arc::new(PasswordHasher::default()),
+    };
     Ok(App::builder()
         .development(lib_config::is_development(environment))
         .logging_with(logging)
         .exception_handling(exceptions)
         .cors(cors)
-        .try_build(routes())?)
-}
-
-#[cfg(test)]
-mod tests {
-    use axum::{body::Body, http::Request};
-    use tower::ServiceExt;
-
-    use super::*;
-
-    fn config(json: &str) -> Configuration {
-        let mut c = Configuration::new();
-        c.add_json_str(json).unwrap();
-        c
-    }
-
-    async fn get_status(app: lib_app::App, path: &str) -> u16 {
-        app.router().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap().status().as_u16()
-    }
-
-    #[test]
-    fn the_shipped_appsettings_json_is_valid_and_builds_the_app() {
-        let c = config(include_str!("../appsettings.json"));
-        assert!(build_app(&c, "Production").is_ok());
-        let rag: RagOption = c.bind("RagOption").unwrap();
-        assert_eq!((rag.base_url.as_str(), rag.ask_url.as_str()), ("http://localhost:8007", "/ask"));
-    }
-
-    #[tokio::test]
-    async fn health_endpoint_and_unknown_route() {
-        let app = build_app(&config("{}"), "Production").unwrap();
-        assert_eq!(get_status(app, "/health").await, 200);
-        let app = build_app(&config("{}"), "Production").unwrap();
-        assert_eq!(get_status(app, "/nope").await, 404);
-    }
-
-    #[test]
-    fn invalid_configuration_fails_at_startup() {
-        // 憑證 + 任意來源（沒列來源）是 CORS 規範禁止的組合
-        let bad = config(r#"{"Library":{"Cors":{"AllowCredentials":true}}}"#);
-        assert!(build_app(&bad, "Production").is_err());
-        assert!(build_app(&config(r#"{"Library":{"Logging":{"ConsoleFormat":"Yaml"}}}"#), "Production").is_err(), "無效的列舉值");
-    }
-
-    #[test]
-    fn rag_option_has_the_documented_defaults() {
-        let d = RagOption::default();
-        assert_eq!((d.to_vector_url.as_str(), d.search_url.as_str(), d.delete_url.as_str(), d.collection_url.as_str()), ("/questionsToVector", "/search", "/questions/", "/collections"));
-    }
+        .try_build(routes(state))?)
 }
