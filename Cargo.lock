@@ -1156,6 +1156,7 @@ dependencies = [
 [[package]]
 name = "lib-app"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "axum",
  "lib-auth",
@@ -1186,6 +1187,7 @@ dependencies = [
 [[package]]
 name = "lib-auth"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1202,6 +1204,7 @@ dependencies = [
 [[package]]
 name = "lib-cache"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "lib-config",
  "moka",
@@ -1215,6 +1218,7 @@ dependencies = [
 [[package]]
 name = "lib-config"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "serde",
  "serde_json",
@@ -1224,6 +1228,7 @@ dependencies = [
 [[package]]
 name = "lib-cors"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "http",
  "serde",
@@ -1234,6 +1239,7 @@ dependencies = [
 [[package]]
 name = "lib-encryption"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -1248,6 +1254,7 @@ dependencies = [
 [[package]]
 name = "lib-files"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "getrandom 0.3.4",
  "lib-http",
@@ -1262,6 +1269,7 @@ dependencies = [
 [[package]]
 name = "lib-http"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "axum",
  "serde",
@@ -1274,6 +1282,7 @@ dependencies = [
 [[package]]
 name = "lib-idempotency"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "lib-config",
  "serde",
@@ -1286,6 +1295,7 @@ dependencies = [
 [[package]]
 name = "lib-logging"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "axum",
  "getrandom 0.3.4",
@@ -1299,6 +1309,7 @@ dependencies = [
 [[package]]
 name = "lib-mail"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "lettre",
  "mime_guess",
@@ -1311,6 +1322,7 @@ dependencies = [
 [[package]]
 name = "lib-observability"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "serde",
  "thiserror",
@@ -1319,6 +1331,7 @@ dependencies = [
 [[package]]
 name = "lib-openapi"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "axum",
  "lib-versioning",
@@ -1331,6 +1344,7 @@ dependencies = [
 [[package]]
 name = "lib-otel"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "axum",
  "lib-logging",
@@ -1349,6 +1363,7 @@ dependencies = [
 [[package]]
 name = "lib-otp"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "base32",
  "getrandom 0.3.4",
@@ -1363,6 +1378,7 @@ dependencies = [
 [[package]]
 name = "lib-password"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -1375,6 +1391,7 @@ dependencies = [
 [[package]]
 name = "lib-repo"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "chrono",
  "lib-http",
@@ -1386,6 +1403,7 @@ dependencies = [
 [[package]]
 name = "lib-resilience"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "lib-config",
  "serde",
@@ -1397,10 +1415,12 @@ dependencies = [
 [[package]]
 name = "lib-result"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 
 [[package]]
 name = "lib-versioning"
 version = "0.1.0"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#98c39fcc2eecbbc6a8b418bce4c5ac1aa15d4210"
 dependencies = [
  "axum",
  "lib-http",
@@ -1532,9 +1552,9 @@ dependencies = [
 
 [[package]]
 name = "mio"
-version = "1.2.5"
+version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20521a903f02b0a573cd6840e9d0a5a0cc043d361fe924092cd70f8556cc9c4a"
+checksum = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
 dependencies = [
  "libc",
  "wasi",
@@ -2024,10 +2044,14 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 name = "rag"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
+ "jsonwebtoken",
  "lib-app",
  "serde",
  "serde_json",
+ "sqlx",
+ "thiserror",
  "tokio",
  "tower",
  "tracing",
@@ -2426,9 +2450,9 @@ dependencies = [
 
 [[package]]
 name = "socket2"
-version = "0.6.5"
+version = "0.6.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
+checksum = "72eb374a00caee87801f0a1743c2bd95da0118975f115310ed9a40e5c269f589"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -2986,22 +3010,21 @@ dependencies = [
 
 [[package]]
 name = "tracing-attributes"
-version = "0.1.31"
+version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
+checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
 name = "tracing-core"
-version = "0.1.36"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
+checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 dependencies = [
- "once_cell",
  "valuable",
 ]
 
