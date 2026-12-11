@@ -4,6 +4,7 @@ pub mod api;
 pub mod auth;
 pub mod db;
 pub mod registration;
+pub mod space;
 pub mod state;
 
 use std::{path::Path, sync::Arc};
@@ -22,8 +23,9 @@ use lib_app::{
 use serde_json::json;
 
 use crate::{
-    db::user::UserRepository,
+    db::{space::SpaceRepository, user::UserRepository},
     registration::{RegistrationOptions, RegistrationService, mailer::{Mailer, RegistrationMailer}, token::RegistrationTokens},
+    space::SpaceManagement,
     state::AppState,
 };
 
@@ -53,12 +55,14 @@ impl Default for RagOption {
 }
 
 pub fn routes(state: AppState) -> Router {
-    Router::new().route("/health", get(|| async { Json(json!({ "status": "ok" })) })).merge(api::routes().with_state(state))
+    let space_create_limit = state.space_create_limit.clone();
+    Router::new().route("/health", get(|| async { Json(json!({ "status": "ok" })) })).merge(api::routes(space_create_limit).with_state(state))
 }
 
 /// 組出服務所需的外部相依（資料存取、寄信、時鐘）。正式環境由 [`build_app`] 依設定建立；測試可以換成假的。
 pub struct Dependencies {
     pub users: Arc<dyn UserRepository>,
+    pub spaces: Arc<dyn SpaceRepository>,
     /// 沒有就是沒設定寄信，不開放註冊。
     pub mailer: Option<Arc<dyn Mailer>>,
     /// 以秒為單位的 Unix 時間（權杖與冷卻期共用）。
@@ -86,19 +90,30 @@ pub fn build_state(config: &Configuration, base_dir: &Path, deps: Dependencies) 
             Arc::new(move || (clock() * 1000) as u64)
         },
     );
-    Ok(AppState { users: deps.users, tokens: Arc::new(SubjectTokens::with_clock(jwt, deps.clock)?), hasher, registration: Arc::new(registration) })
+    let mut state = AppState {
+        users: deps.users,
+        space_management: Arc::new(SpaceManagement::new(deps.spaces.clone())),
+        spaces: deps.spaces,
+        tokens: Arc::new(SubjectTokens::with_clock(jwt, deps.clock)?),
+        hasher,
+        registration: Arc::new(registration),
+        space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy::new(Default::default())?,
+    };
+    let per_minute: u32 = config.get("SpaceManagement:CreatePerMinute").map_or(Ok(5), |v| v.trim().parse())?;
+    state.space_create_limit = api::space::create_limit(&state, per_minute)?;
+    Ok(state)
 }
 
 /// 組裝整個應用程式。設定有誤（金鑰、CORS、註冊…）會回傳錯誤：啟動就失敗，而不是帶病運行。
 /// `base_dir` 是預設密鑰檔 `encryption_config.json` 所在的目錄。
-pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, users: Arc<dyn UserRepository>) -> Result<App, Box<dyn std::error::Error>> {
+pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, users: Arc<dyn UserRepository>, spaces: Arc<dyn SpaceRepository>) -> Result<App, Box<dyn std::error::Error>> {
     let logging: LoggingOptions = config.bind("Library:Logging")?;
     let cors: CorsPolicyOptions = config.bind("Library:Cors")?;
     let exceptions: ExceptionHandlingOptions = config.bind("Library:ExceptionHandling")?;
     // 有設定 `Library:Mail:Host` 才建立寄信服務（建立時會驗證必填欄位）
     let mail: MailOptions = config.bind("Library:Mail")?;
     let mailer: Option<Arc<dyn Mailer>> = if mail.host.trim().is_empty() { None } else { Some(Arc::new(MailService::new(mail)?)) };
-    let state = build_state(config, base_dir, Dependencies { users, mailer, clock: system_clock() })?;
+    let state = build_state(config, base_dir, Dependencies { users, spaces, mailer, clock: system_clock() })?;
     Ok(App::builder()
         .development(lib_config::is_development(environment))
         .logging_with(logging)
@@ -122,7 +137,10 @@ mod tests {
     }
 
     fn build(json: &str) -> Result<App, Box<dyn std::error::Error>> {
-        build_app(&config(json), "Production", Path::new("."), Arc::new(InMemoryUserRepository::default()))
+        {
+            let repo = Arc::new(InMemoryUserRepository::default());
+            build_app(&config(json), "Production", Path::new("."), repo.clone(), repo)
+        }
     }
 
     #[test]
@@ -133,7 +151,10 @@ mod tests {
             c.add_json_str(include_str!("../appsettings.json")).unwrap();
             c
         };
-        assert!(build_app(&c, "Production", Path::new("."), Arc::new(InMemoryUserRepository::default())).is_ok());
+        {
+            let repo = Arc::new(InMemoryUserRepository::default());
+            assert!(build_app(&c, "Production", Path::new("."), repo.clone(), repo).is_ok());
+        }
         let rag: RagOption = c.bind("RagOption").unwrap();
         assert_eq!((rag.base_url.as_str(), rag.ask_url.as_str()), ("http://localhost:8007", "/ask"));
     }
@@ -161,7 +182,8 @@ mod tests {
         // 沒有簽章金鑰
         let mut c = Configuration::new();
         c.add_json_str("{}").unwrap();
-        assert!(build_app(&c, "Production", Path::new("/nonexistent"), Arc::new(InMemoryUserRepository::default())).is_err());
+        let repo = Arc::new(InMemoryUserRepository::default());
+        assert!(build_app(&c, "Production", Path::new("/nonexistent"), repo.clone(), repo).is_err());
     }
 
     #[test]

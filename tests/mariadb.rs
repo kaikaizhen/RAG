@@ -17,7 +17,10 @@ use lib_app::{
 };
 use rag::{
     Dependencies,
-    db::user::{CreateOutcome, MySqlUserRepository, NewUser, UserRepository},
+    db::{
+        space::MySqlSpaceRepository,
+        user::{CreateOutcome, MySqlUserRepository, NewUser, UserRepository},
+    },
     registration::mailer::Mailer,
 };
 use serde_json::{Value, json};
@@ -86,7 +89,7 @@ fn app(db: &Db, registration: bool) -> App {
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
+        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), spaces: Arc::new(MySqlSpaceRepository::new(db.clone())), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
     )
     .unwrap();
     let router = rag::routes(state)
@@ -245,4 +248,82 @@ async fn the_whole_registration_flow_against_real_mariadb() {
     assert_eq!((a.0, b.0), (200, 200));
     let race: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM UserCache WHERE Account = 'race2@example.com'").fetch_one(db.pool()).await.unwrap();
     assert_eq!((race, count(&db, "Space").await), (1, 2));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn space_repository_against_real_mariadb() {
+    use rag::{
+        db::space::{CreateSpaceOutcome, RenameOutcome, SpaceRepository},
+        space::management::{MAX_OWNED_SPACES, SpaceManagement},
+    };
+    let Some((db, _gate)) = connect().await else { return };
+    let repo = Arc::new(MySqlSpaceRepository::new(db.clone()));
+    let a = insert(&db, "a@example.com", "x", Some("甲")).await;
+    let b = insert(&db, "b@example.com", "x", Some("乙")).await;
+
+    async fn space(db: &Db, key: &str, name: &str, active: bool) -> i32 {
+        sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES (?, ?, ?)").bind(key).bind(name).bind(active).execute(db.pool()).await.unwrap().last_insert_id() as i32
+    }
+    async fn member(db: &Db, user: i32, space: i32, role: &str, active: bool, default: bool) {
+        sqlx::query("INSERT INTO AccountSpace (UserID, SpaceID, Role, IsActive, IsDefault) VALUES (?, ?, ?, ?, ?)").bind(user).bind(space).bind(role).bind(active).bind(default).execute(db.pool()).await.unwrap();
+    }
+
+    // ── 成員資格：只列有效的，依空間編號排序 ──
+    let first = space(&db, "first", "第一個 🌏", true).await;
+    let second = space(&db, "second", "第二個", true).await;
+    let off = space(&db, "off", "停用", false).await;
+    let others = space(&db, "others", "別人的", true).await;
+    member(&db, a, second, "owner", true, false).await;
+    member(&db, a, first, "member", true, true).await;
+    member(&db, a, off, "member", true, false).await;
+    member(&db, b, others, "owner", true, true).await;
+    let list = repo.active_memberships(a).await.unwrap();
+    let shown: Vec<_> = list.iter().map(|m| (m.space_id, m.space_key.as_str(), m.space_name.as_str(), m.role.as_str(), m.is_default)).collect();
+    assert_eq!(shown, [(first, "first", "第一個 🌏", "member", true), (second, "second", "第二個", "owner", false)], "停用的空間不列出；依編號排序；emoji 往返正確");
+    assert!(repo.active_memberships(987_654).await.unwrap().is_empty());
+    sqlx::query("UPDATE AccountSpace SET IsActive = 0 WHERE UserID = ? AND SpaceID = ?").bind(a).bind(first).execute(db.pool()).await.unwrap();
+    assert_eq!(repo.active_memberships(a).await.unwrap().len(), 1, "成員資格停用後不列出");
+
+    // ── 重新命名 ──
+    assert!(matches!(repo.rename_space(a, second, "新名字 🌏").await.unwrap(), RenameOutcome::Renamed(m) if m.space_name == "新名字 🌏" && m.role == "owner"));
+    let stored: String = sqlx::query_scalar("SELECT Name FROM Space WHERE ID = ?").bind(second).fetch_one(db.pool()).await.unwrap();
+    assert_eq!(stored, "新名字 🌏");
+    assert_eq!(repo.rename_space(b, second, "被改").await.unwrap(), RenameOutcome::NotFound, "不是成員");
+    assert_eq!(repo.rename_space(a, off, "x").await.unwrap(), RenameOutcome::NotFound, "停用的空間");
+    assert_eq!(repo.rename_space(a, first, "x").await.unwrap(), RenameOutcome::NotFound, "停用的成員資格");
+    member(&db, b, second, "viewer", true, false).await;
+    assert_eq!(repo.rename_space(b, second, "被改").await.unwrap(), RenameOutcome::NotOwner);
+    let stored: String = sqlx::query_scalar("SELECT Name FROM Space WHERE ID = ?").bind(second).fetch_one(db.pool()).await.unwrap();
+    assert_eq!(stored, "新名字 🌏", "沒有權限就完全沒動");
+
+    // ── 建立：owner、非預設、隨機 key；原本的預設不變 ──
+    let CreateSpaceOutcome::Created(created) = repo.create_owned_space(b, "團隊", MAX_OWNED_SPACES).await.unwrap() else { panic!() };
+    assert!(created.space_key.starts_with("t-") && created.space_key.len() == 14 && created.role == "owner" && !created.is_default, "{created:?}");
+    let created_at: String = sqlx::query_scalar("SELECT CAST(CreateAt AS CHAR) FROM Space WHERE ID = ?").bind(created.space_id).fetch_one(db.pool()).await.unwrap();
+    assert!(created_at.starts_with("20"), "CreateAt 由資料表預設值填入");
+    let defaults: Vec<i32> = repo.active_memberships(b).await.unwrap().into_iter().filter(|m| m.is_default).map(|m| m.space_id).collect();
+    assert_eq!(defaults, [others], "預設空間不變");
+
+    // ── 上限：同一個人同時建立很多個，也不能超過 ──
+    let manage = Arc::new(SpaceManagement::new(repo.clone()));
+    let mut tasks = Vec::new();
+    for _ in 0..30 {
+        let m = manage.clone();
+        tasks.push(tokio::spawn(async move { m.create(a, "並行").await.is_ok() }));
+    }
+    let mut ok = 0;
+    for t in tasks {
+        ok += usize::from(t.await.unwrap());
+    }
+    // a 本來就擁有 1 個（second）
+    assert_eq!(ok, MAX_OWNED_SPACES - 1, "並行建立不能突破上限（靠資料列鎖序列化）");
+    let owned: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM AccountSpace a JOIN Space s ON s.ID = a.SpaceID WHERE a.UserID = ? AND a.Role = 'owner' AND a.IsActive = 1 AND s.IsActive = 1").bind(a).fetch_one(db.pool()).await.unwrap();
+    assert_eq!(owned, MAX_OWNED_SPACES as i64);
+    assert_eq!(repo.create_owned_space(a, "再一個", MAX_OWNED_SPACES).await.unwrap(), CreateSpaceOutcome::LimitReached);
+    let keys: i64 = sqlx::query_scalar("SELECT COUNT(DISTINCT `Key`) FROM Space").fetch_one(db.pool()).await.unwrap();
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM Space").fetch_one(db.pool()).await.unwrap();
+    assert_eq!(keys, total, "key 都不重複");
+    // 失敗（超過上限）的請求沒有留下孤兒空間
+    let orphans: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM Space s WHERE s.Name = '再一個' OR s.Name = '並行' AND NOT EXISTS (SELECT 1 FROM AccountSpace a WHERE a.SpaceID = s.ID)").fetch_one(db.pool()).await.unwrap();
+    assert_eq!(orphans, 0);
 }

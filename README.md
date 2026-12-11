@@ -14,7 +14,8 @@
 | 骨架：設定、日誌、例外處理、CORS、`/health` | ✅ |
 | 驗證：`POST /api/v1/Auth/Login`、`Refresh`；目前使用者（`CurrentUser`） | ✅ 既有使用者的密碼與登入狀態不用重設 |
 | 自行註冊：`POST /api/v1/Auth/Register`、`VerifyEmail`（驗證信、點連結才建立帳號與個人 Space、同信箱冷卻、流量上限） | ✅ 舊系統已寄出、尚未點擊的驗證連結仍然有效 |
-| 使用者（查詢／更新／刪除，刪除會牽涉問答與向量服務）、Space、知識庫、聊天、筆記、Webhook、應用程式權杖 | 尚未移植 |
+| 空間：`GET /api/v1/Space`、`POST`（每人最多擁有 10 個，每分鐘 5 次）、`PUT /{id}`、`GET /current`；用 `X-Space-Id` 選擇空間，依成員資格決定權限 | ✅ |
+| 使用者（查詢／更新／刪除，刪除會牽涉問答與向量服務）、知識庫、聊天、筆記、Webhook、應用程式權杖 | 尚未移植 |
 
 ## 同時開發 LibraryRs
 
@@ -78,3 +79,24 @@ docker rm -f rag-test-mariadb
 `Register` 全域每分鐘最多 30 次，`VerifyEmail` 依用戶端 IP 每分鐘最多 60 次，超過回 429。放在反向代理後面時看到的多半是代理的位址，所以寄信的 `Register` 以全域為單位。
 
 > **已知限制**：`UserCache.NameEn` 與 `NameOther` 在資料庫裡是 latin1 欄位，非 latin1 的字元（例如韓文）寫入時會變成 `?`；`NameZh` 是 utf8mb4，中文名稱不受影響。要完整保存請先把這兩個欄位改成 utf8mb4。
+
+## 空間與權限
+
+知識庫、聊天、筆記都屬於某個空間，授權一律由伺服器依成員資格判斷。需要空間內容的端點用 `X-Space-Id` 標頭選擇空間：
+
+- 沒帶標頭：只有一個成員資格就用它；有多個就用唯一的預設；沒有或有多個預設時要明確指定（403 `Space selection required`）。
+- 帶了標頭：必須是自己有效的成員資格，否則 403 `Forbidden space`，**絕不退回預設空間**；格式不對或重複（不是純數字、0、負數、有空白、多個值）回 400。
+- 查詢字串與請求內容裡的空間編號不影響結果，不能用來越權。
+- `X-Repository-Id` / `X-Project-Id` 目前沒有任何授權來源，帶了就是 403 `Forbidden resource scope`。
+
+角色與權限：
+
+| 角色 | 權限 |
+| --- | --- |
+| `owner` | `space.read`、`space.manage`、`knowledge.read`、`knowledge.write` |
+| `member` | `space.read`、`knowledge.read`、`knowledge.write` |
+| `viewer` | `space.read`、`knowledge.read` |
+
+不認得的角色視同不是成員。需要登入但沒帶有效權杖的請求回 401，內容 `{"error":"Unauthorized"}` 並附 `WWW-Authenticate: Bearer`。
+
+建立空間的流量上限是每人每分鐘 5 次，可用 `SpaceManagement:CreatePerMinute` 調整；每人最多擁有 10 個空間（以資料列鎖序列化，同時建立也不會超過）。
