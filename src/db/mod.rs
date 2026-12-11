@@ -6,3 +6,4 @@ pub mod user;
 
 pub mod question;
 pub mod chat;
+pub mod note;

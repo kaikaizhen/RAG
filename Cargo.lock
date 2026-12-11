@@ -2301,12 +2301,14 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "thiserror",
  "tokio",
  "tower",
  "tracing",
  "unicode-segmentation",
+ "url",
 ]
 
 [[package]]

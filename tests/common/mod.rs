@@ -123,7 +123,7 @@ pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        rag::Dependencies { users: repo.clone(), spaces: repo.clone(), qa: qa.clone(), questions: questions.clone(), chats: Arc::new(rag::db::chat::InMemoryChatRepository::default()), gateway: gateway.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
+        rag::Dependencies { users: repo.clone(), spaces: repo.clone(), qa: qa.clone(), questions: questions.clone(), chats: Arc::new(rag::db::chat::InMemoryChatRepository::default()), notes: Arc::new(rag::db::note::InMemoryNoteRepository::default()), gateway: gateway.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
     )
     .unwrap();
     let tokens = state.tokens.clone();

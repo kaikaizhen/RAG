@@ -48,13 +48,14 @@ async fn connect() -> Option<(Db, tokio::sync::MutexGuard<'static, ()>)> {
     let guard = GATE.lock().await;
     let db = Db::connect(&DbOptions::from_connection_string(&cs).unwrap()).await.unwrap();
     // 先刪有外鍵的表，再重建
-    for t in ["ChatLog", "ChatHeader", "Questions", "QaItemType", "QaType", "AccountSpace", "Space", "UserCache"] {
+    for t in ["KnowledgeDraft", "WorkspaceNoteRevision", "NoteLink", "NoteRelation", "NoteTagLink", "NoteTag", "WorkspaceNote", "NoteFolder", "ChatLog", "ChatHeader", "Questions", "QaItemType", "QaType", "AccountSpace", "Space", "UserCache"] {
         sqlx::query(&format!("DROP TABLE IF EXISTS `{t}`")).execute(db.pool()).await.unwrap();
     }
     run_script(&db, include_str!("schema/user_cache.sql")).await;
     run_script(&db, include_str!("schema/space.sql")).await;
     run_script(&db, include_str!("schema/qa.sql")).await;
     run_script(&db, include_str!("schema/chat.sql")).await;
+    run_script(&db, include_str!("schema/notes.sql")).await;
     Some((db, guard))
 }
 
@@ -92,7 +93,7 @@ fn app(db: &Db, registration: bool) -> App {
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), spaces: Arc::new(MySqlSpaceRepository::new(db.clone())), qa: Arc::new(rag::db::qa::MySqlQaTypeRepository::new(db.clone())), questions: Arc::new(rag::db::question::MySqlQuestionRepository::new(db.clone())), chats: Arc::new(rag::db::chat::MySqlChatRepository::new(db.clone())), gateway: Arc::new(rag::rag::HttpRagGateway::new(Default::default()).unwrap()), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
+        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), spaces: Arc::new(MySqlSpaceRepository::new(db.clone())), qa: Arc::new(rag::db::qa::MySqlQaTypeRepository::new(db.clone())), questions: Arc::new(rag::db::question::MySqlQuestionRepository::new(db.clone())), chats: Arc::new(rag::db::chat::MySqlChatRepository::new(db.clone())), notes: Arc::new(rag::db::note::MySqlNoteRepository::new(db.clone())), gateway: Arc::new(rag::rag::HttpRagGateway::new(Default::default()).unwrap()), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
     )
     .unwrap();
     let router = rag::routes(state)
@@ -485,4 +486,164 @@ async fn chat_repository_isolates_spaces_and_removes_logs_transactionally() {
     assert!(repo.delete(id, user, space).await.unwrap());
     assert_eq!(count(&db, "ChatLog").await, 0);
     assert_eq!(count(&db, "ChatHeader").await, 0);
+}
+
+#[tokio::test]
+async fn note_tables_enforce_unique_source_and_revision_keys() {
+    let Some((db, _gate)) = connect().await else { return };
+    let user = insert(&db, "note-user", "pass", None).await;
+    let space = sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES ('note-space', 'note', 1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let sql = "INSERT INTO WorkspaceNote (SpaceID, UserID, Title, Content, SourceKey, ContentHash, CreateAt, UpdateAt, Version, Revision) VALUES (?, ?, 'title', 'body', 'key', 'hash', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'v1', 1)";
+    let id = sqlx::query(sql).bind(space).bind(user).execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    assert!(sqlx::query(sql).bind(space).bind(user).execute(db.pool()).await.is_err());
+    let revision = "INSERT INTO WorkspaceNoteRevision (NoteID, SpaceID, Revision, Title, Content, Source, Kind, CreateAt) VALUES (?, ?, 1, 'title', 'body', 'web', 'create', CURRENT_TIMESTAMP)";
+    sqlx::query(revision).bind(id).bind(space).execute(db.pool()).await.unwrap();
+    assert!(sqlx::query(revision).bind(id).bind(space).execute(db.pool()).await.is_err());
+    sqlx::query("DELETE FROM WorkspaceNote WHERE ID = ?").bind(id).execute(db.pool()).await.unwrap();
+    assert_eq!(count(&db, "WorkspaceNoteRevision").await, 0);
+}
+
+#[tokio::test]
+async fn note_repository_applies_versions_atomically_and_isolates_spaces() {
+    use rag::{db::note::{Change, MySqlNoteRepository, NoteRepository}, notes::{Note, Revision, content_hash}};
+    let Some((db, _gate)) = connect().await else { return };
+    let user = insert(&db, "writer", "pass", None).await;
+    let space = sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES ('note-space', 'note', 1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let repo = MySqlNoteRepository::new(db.clone());
+    let time = "2026-01-01T10:00:00".to_string();
+    let note = Note { id: 0, space_id: space, user_id: user, title: "標題".into(), content: "原文\r\n".into(), source_key: Some("key".into()), folder_id: None, content_hash: content_hash("標題", "原文\r\n"), create_at: time.clone(), update_at: time.clone(), version: "v1".into(), revision: 1, pending: None };
+    let rev = Revision { revision: 1, title: note.title.clone(), content: note.content.clone(), source: "web".into(), kind: "create".into(), create_at: time.clone() };
+    let note = repo.create(note, Some(rev)).await.unwrap().0;
+    assert_eq!(repo.get(space, note.id).await.unwrap().unwrap().content, "原文\r\n");
+    assert!(repo.get(space + 1, note.id).await.unwrap().is_none());
+    assert_eq!(repo.by_source(space, "key").await.unwrap().unwrap().id, note.id);
+    let changed = repo.change(space, note.id, Change::Stage { title: "新".into(), content: "暫存".into(), source: "hook".into(), base_revision: Some(1), now: time.clone() }).await.unwrap();
+    assert_eq!(changed.note.pending.unwrap().sequence, 1);
+    assert!(repo.change(space, note.id, Change::Apply { version: "old".into(), new_version: "v2".into(), now: time.clone() }).await.is_err());
+    let applied = repo.change(space, note.id, Change::Apply { version: "v1".into(), new_version: "v2".into(), now: time.clone() }).await.unwrap();
+    assert_eq!(applied.note.revision, 2);
+    assert_eq!(repo.revisions(space, note.id).await.unwrap().iter().map(|r| r.revision).collect::<Vec<_>>(), [2, 1]);
+    assert!(repo.change(space + 1, note.id, Change::Delete { version: None }).await.is_err());
+    assert!(repo.change(space, note.id, Change::Delete { version: Some("v1".into()) }).await.is_err());
+    assert!(repo.change(space, note.id, Change::Delete { version: Some("v2".into()) }).await.unwrap().removed);
+    assert!(repo.get(space, note.id).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn concurrent_note_updates_do_not_overwrite_a_newer_version() {
+    use rag::{db::note::{Change, MySqlNoteRepository, NoteRepository}, notes::{Note, Revision, content_hash}};
+    let Some((db, _gate)) = connect().await else { return };
+    let user = insert(&db, "writer", "pass", None).await;
+    let space = sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES ('note-concurrent', 'note', 1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let repo = MySqlNoteRepository::new(db.clone());
+    let now = "2026-01-01T10:00:00".to_string();
+    let note = Note { id: 0, space_id: space, user_id: user, title: "t".into(), content: "original".into(), source_key: None, folder_id: None, content_hash: content_hash("t", "original"), create_at: now.clone(), update_at: now.clone(), version: "v1".into(), revision: 1, pending: None };
+    let rev = Revision { revision: 1, title: "t".into(), content: "original".into(), source: "web".into(), kind: "create".into(), create_at: now.clone() };
+    let id = repo.create(note, Some(rev)).await.unwrap().0.id;
+    let change = |content: &str| Change::Update { title: "t".into(), content: content.into(), version: "v1".into(), new_version: content.into(), now: now.clone() };
+    let (first, second) = tokio::join!(repo.change(space, id, change("one")), repo.change(space, id, change("two")));
+    assert_ne!(first.is_ok(), second.is_ok());
+    let stored = repo.get(space, id).await.unwrap().unwrap();
+    assert!(stored.content == "one" || stored.content == "two");
+    assert_eq!(stored.revision, 2);
+    assert_eq!(repo.revisions(space, id).await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn concurrent_note_creates_are_idempotent_with_and_without_source_key() {
+    use rag::{db::note::{MySqlNoteRepository, NoteRepository}, notes::{Note, Revision, content_hash}};
+    let Some((db, _gate)) = connect().await else { return };
+    let user = insert(&db, "creator", "pass", None).await;
+    let space = sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES ('note-create', 'note', 1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let repo = MySqlNoteRepository::new(db.clone());
+    let now = "2026-01-01T10:00:00".to_string();
+    for key in [Some("key".to_string()), None] {
+        let title = if key.is_some() { "one" } else { "two" };
+        let note = Note { id: 0, space_id: space, user_id: user, title: title.into(), content: "body".into(), source_key: key, folder_id: None, content_hash: content_hash(title, "body"), create_at: now.clone(), update_at: now.clone(), version: "v1".into(), revision: 1, pending: None };
+        let revision = Revision { revision: 1, title: title.into(), content: "body".into(), source: "web".into(), kind: "create".into(), create_at: now.clone() };
+        let (a, b) = tokio::join!(repo.create(note.clone(), Some(revision.clone())), repo.create(note.clone(), Some(revision.clone())));
+        let (a, b) = (a.unwrap(), b.unwrap());
+        assert_eq!(a.0.id, b.0.id);
+        assert_ne!(a.1, b.1);
+        if note.source_key.is_some() {
+            let mut different = note; different.content_hash = content_hash(title, "different"); different.content = "different".into();
+            assert!(repo.create(different, Some(revision)).await.is_err());
+        }
+    }
+    assert_eq!(count(&db, "WorkspaceNote").await, 2);
+    assert_eq!(count(&db, "WorkspaceNoteRevision").await, 2);
+}
+
+#[tokio::test]
+async fn note_api_round_trip_against_real_mariadb() {
+    let Some((db, _gate)) = connect().await else { return };
+    let user = insert(&db, "note-api", "pass", None).await;
+    let space = sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES ('note-api', 'note', 1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    sqlx::query("INSERT INTO AccountSpace (UserID, SpaceID, Role, IsActive, IsDefault) VALUES (?, ?, 'owner', 1, 1)").bind(user).bind(space).execute(db.pool()).await.unwrap();
+    let app = app(&db, false);
+    let (status, session) = app.post("/api/v1/Auth/Login", json!({"account":"note-api","password":"pass"})).await;
+    assert_eq!(status, 200);
+    let token = session["accessToken"].as_str().unwrap();
+    let send = |method: &str, path: String, body: Value| {
+        let router = app.router.clone(); let token = token.to_string(); let method = method.to_string();
+        async move {
+            let req = Request::builder().method(method.as_str()).uri(path).header("authorization", format!("Bearer {token}")).header("content-type", "application/json").body(Body::from(body.to_string())).unwrap();
+            let response = router.oneshot(req).await.unwrap(); let code = response.status().as_u16();
+            let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+            (code, serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null))
+        }
+    };
+    let (status, note) = send("POST", "/api/v1/Note".into(), json!({"title":"筆記","content":"原文\r\n","sourceKey":"docs/a"})).await;
+    assert_eq!(status, 201, "{note}"); let id = note["id"].as_i64().unwrap();
+    let (status, stored) = send("GET", format!("/api/v1/Note/{id}"), Value::Null).await;
+    assert_eq!(status, 200, "{stored}"); assert_eq!(stored["content"], "原文\r\n");
+    let (status, changed) = send("PUT", format!("/api/v1/Note/{id}"), json!({"title":"筆記","content":"新文","version":note["version"]})).await;
+    assert_eq!(status, 200, "{changed}"); assert_eq!(changed["revision"], 2);
+    let (status, history) = send("GET", format!("/api/v1/Note/{id}/revisions"), Value::Null).await;
+    assert_eq!(status, 200, "{history}"); assert_eq!(history.as_array().unwrap().len(), 2);
+    let (status, draft) = send("POST", format!("/api/v1/Note/{id}/drafts"), json!({"question":"問題", "answer":"答案"})).await;
+    assert_eq!(status, 200, "{draft}"); let draft_id = draft["id"].as_i64().unwrap();
+    let (status, duplicate) = send("POST", format!("/api/v1/Note/{id}/drafts"), json!({"question":"問題", "answer":"答案"})).await;
+    assert_eq!(status, 200, "{duplicate}"); assert_eq!(duplicate["id"], draft_id);
+    let (status, drafts) = send("GET", format!("/api/v1/Note/{id}/drafts"), Value::Null).await;
+    assert_eq!(status, 200, "{drafts}"); assert_eq!(drafts.as_array().unwrap().len(), 1);
+    let (status, _) = send("DELETE", format!("/api/v1/Note/{id}"), Value::Null).await;
+    assert_eq!(status, 204);
+    let stored: Option<i32> = sqlx::query_scalar("SELECT NoteID FROM KnowledgeDraft WHERE ID = ?").bind(draft_id).fetch_one(db.pool()).await.unwrap();
+    assert_eq!(stored, None);
+}
+
+#[tokio::test]
+async fn note_metadata_and_folders_against_real_mariadb() {
+    use rag::{db::note::{MySqlNoteRepository, NoteRepository}, notes::{Note, Revision, content_hash}};
+    let Some((db, _gate)) = connect().await else { return };
+    let user = insert(&db, "metadata", "pass", None).await;
+    let space = sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES ('metadata', 'note', 1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let repo = MySqlNoteRepository::new(db.clone()); let now = "2026-01-01T10:00:00".to_string();
+    let parent = repo.create_folder(space, "A", None, &now).await.unwrap();
+    let child = repo.create_folder(space, "B", Some(parent.id), &now).await.unwrap();
+    assert!(repo.update_folder(space, parent.id, "A", Some(child.id)).await.is_err());
+    let mut ids = Vec::new();
+    for title in ["目標", "來源"] {
+        let note = Note { id: 0, space_id: space, user_id: user, title: title.into(), content: "body".into(), source_key: None, folder_id: None, content_hash: content_hash(title, "body"), create_at: now.clone(), update_at: now.clone(), version: "v1".into(), revision: 1, pending: None };
+        let revision = Revision { revision:1,title:title.into(),content:"body".into(),source:"web".into(),kind:"create".into(),create_at:now.clone() };
+        ids.push(repo.create(note,Some(revision)).await.unwrap().0.id);
+    }
+    repo.set_folder(space, ids[0], Some(child.id)).await.unwrap();
+    assert_eq!(repo.folder_counts(space).await.unwrap()[&child.id],1);
+    repo.delete_folder(space, child.id).await.unwrap(); assert_eq!(repo.get(space,ids[0]).await.unwrap().unwrap().folder_id,Some(parent.id));
+    repo.set_tags(space, ids[0], &["DB".into(),"db".into(),"重要".into()], &now).await.unwrap();
+    assert_eq!(repo.note_tags(space,ids[0]).await.unwrap().len(),2);
+    let (tag, created) = repo.create_tag(space,"db",None,&now).await.unwrap(); assert!(!created); assert_eq!(tag.note_count,1);
+    assert_eq!(repo.update_tag(space,tag.id,"資料庫",Some("#12ab34")).await.unwrap().color.as_deref(),Some("#12AB34"));
+    repo.set_related(space,ids[0],ids[1],true,&now).await.unwrap(); repo.set_related(space,ids[1],ids[0],true,&now).await.unwrap();
+    assert_eq!(repo.related(space,ids[0]).await.unwrap()[0].id,ids[1]);
+    // 引用只使用已保存的正式內容。
+    let note = repo.get(space,ids[1]).await.unwrap().unwrap();
+    repo.change(space,ids[1],rag::db::note::Change::Update { title:note.title, content:"[[目標]]".into(),version:note.version,new_version:"v2".into(),now:now.clone() }).await.unwrap();
+    repo.sync_links(space,ids[1],"[[目標]]",&now).await.unwrap();
+    assert_eq!(repo.links(space,ids[1]).await.unwrap().0[0].id,ids[0]);
+    assert_eq!(repo.links(space,ids[0]).await.unwrap().1[0].id,ids[1]);
+    repo.change(space,ids[0],rag::db::note::Change::Delete { version:None }).await.unwrap();
+    assert!(repo.related(space,ids[1]).await.unwrap().is_empty()); assert!(repo.links(space,ids[1]).await.unwrap().0.is_empty());
 }

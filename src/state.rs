@@ -20,8 +20,10 @@ pub struct AppState {
     pub questions: Arc<QuestionService>,
     pub knowledge_search: Arc<KnowledgeSearch>,
     pub chat: Arc<crate::chat::ChatService>,
+    pub notes: Arc<crate::notes::service::NoteService>,
     /// 建立空間的流量上限（每人每分鐘 `SpaceManagement:CreatePerMinute` 次，預設 5）。
     pub space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy,
+    pub note_write_limit: lib_app::lib_ratelimit::RateLimitPolicy,
     pub tokens: SubjectState,
     pub hasher: Arc<PasswordHasher>,
     pub registration: Arc<RegistrationService>,

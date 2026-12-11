@@ -7,6 +7,8 @@ edition = "2024"
 # 共用函式庫（https://github.com/kaikaizhen/library-rs）。本機同時修改兩邊時，見 README 的「同時開發 LibraryRs」
 lib-app = { git = "https://github.com/kaikaizhen/library-rs.git", branch = "develop" }
 async-trait = "0.1"
+sha2 = "0.10"
+url = "2"
 chrono = "0.4"
 unicode-segmentation = "1"
 futures-util = "0.3"
