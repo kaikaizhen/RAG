@@ -26,7 +26,7 @@ use serde_json::json;
 
 use crate::{
     db::{qa::QaTypeRepository, question::QuestionRepository, space::SpaceRepository, user::UserRepository},
-    knowledge::{qa_type::QaTypeService, question::QuestionService},
+    knowledge::{qa_type::QaTypeService, question::QuestionService, search::{KnowledgeSearch, SearchOptions}},
     rag::{RagGateway, HttpRagGateway},
     registration::{RegistrationOptions, RegistrationService, mailer::{Mailer, RegistrationMailer}, token::RegistrationTokens},
     space::SpaceManagement,
@@ -89,6 +89,8 @@ pub fn build_state(config: &Configuration, base_dir: &Path, deps: Dependencies) 
     let jwt = auth::load_subject_options(config, base_dir)?;
     let registration_options: RegistrationOptions = config.bind("Registration")?;
     registration_options.validate(deps.mailer.is_some())?;
+    let search_options: SearchOptions = config.bind("ContextRuntime")?;
+    search_options.validate()?;
     let hasher = Arc::new(PasswordHasher::default());
     let registration = RegistrationService::new(
         deps.users.clone(),
@@ -105,7 +107,8 @@ pub fn build_state(config: &Configuration, base_dir: &Path, deps: Dependencies) 
         users: deps.users,
         space_management: Arc::new(SpaceManagement::new(deps.spaces.clone())),
         qa_types: Arc::new(QaTypeService::new(deps.qa.clone(), deps.spaces.clone())),
-        questions: Arc::new(QuestionService { questions: deps.questions, qa: deps.qa, gateway: deps.gateway }),
+        questions: Arc::new(QuestionService { questions: deps.questions.clone(), qa: deps.qa, gateway: deps.gateway.clone() }),
+        knowledge_search: Arc::new(KnowledgeSearch { questions: deps.questions, spaces: deps.spaces.clone(), gateway: deps.gateway, options: search_options }),
         spaces: deps.spaces,
         tokens: Arc::new(SubjectTokens::with_clock(jwt, deps.clock)?),
         hasher,

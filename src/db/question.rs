@@ -35,6 +35,7 @@ pub trait QuestionTransaction: Send {
 #[async_trait]
 pub trait QuestionRepository: Send + Sync {
     async fn begin(&self) -> Result<Box<dyn QuestionTransaction>, RepoError>;
+    async fn in_spaces(&self, ids: &[i32], spaces: &[i32]) -> Result<Vec<Question>, RepoError>;
     async fn list(&self, user: i32, space: i32, item: Option<i32>) -> Result<Vec<Question>, RepoError>;
     async fn get(&self, id: i32, user: i32, space: i32) -> Result<Option<Question>, RepoError>;
     async fn update(&self, question: &Question) -> Result<(), RepoError>;
@@ -63,6 +64,16 @@ impl QuestionTransaction for MySqlQuestionTransaction {
 
 #[async_trait]
 impl QuestionRepository for MySqlQuestionRepository {
+    async fn in_spaces(&self, ids: &[i32], spaces: &[i32]) -> Result<Vec<Question>, RepoError> {
+        if ids.is_empty() || spaces.is_empty() { return Ok(vec![]); }
+        let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new(SELECT);
+        query.push(" WHERE `ID` IN (");
+        { let mut list = query.separated(","); for id in ids { list.push_bind(id); } }
+        query.push(") AND `SpaceID` IN (");
+        { let mut list = query.separated(","); for id in spaces { list.push_bind(id); } }
+        query.push(")");
+        Ok(query.build_query_as().fetch_all(self.db.pool()).await?)
+    }
     async fn begin(&self) -> Result<Box<dyn QuestionTransaction>, RepoError> {
         Ok(Box::new(MySqlQuestionTransaction { tx: self.db.pool().begin().await? }))
     }
@@ -118,6 +129,9 @@ impl QuestionTransaction for InMemoryQuestionTransaction {
 }
 #[async_trait]
 impl QuestionRepository for InMemoryQuestionRepository {
+    async fn in_spaces(&self, ids: &[i32], spaces: &[i32]) -> Result<Vec<Question>, RepoError> {
+        Ok(self.rows.lock().unwrap().iter().filter(|q| ids.contains(&q.id) && spaces.contains(&q.space_id)).cloned().collect())
+    }
     async fn begin(&self) -> Result<Box<dyn QuestionTransaction>, RepoError> { Ok(Box::new(InMemoryQuestionTransaction { rows: self.rows.clone(), next: self.next.clone(), pending: None })) }
     async fn list(&self, user: i32, space: i32, item: Option<i32>) -> Result<Vec<Question>, RepoError> {
         Ok(self.rows.lock().unwrap().iter().filter(|q| q.user_id == user && q.space_id == space && item.is_none_or(|id| id == q.qa_item_type_id)).cloned().collect())
