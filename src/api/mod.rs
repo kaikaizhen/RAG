@@ -6,6 +6,7 @@ pub mod chat;
 pub mod auth_registration;
 pub mod qa_type;
 pub mod knowledge;
+pub mod inbox;
 pub mod note;
 pub mod note_folder;
 pub mod note_tag;
@@ -26,6 +27,7 @@ pub fn routes(space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy, note_
         .nest("/api/v1/Chat", chat::routes())
         .nest("/api/v1/ApiToken", api_token::routes())
         .nest("/api/v1/Webhook", webhook::routes())
+        .nest("/api/v1/Inbox", inbox::routes(note_write_limit.clone()))
         .nest("/api/v1/Note", note::routes(note_write_limit.clone()))
         .nest("/api/v1/NoteFolder", note_folder::routes(note_write_limit.clone()))
         .nest("/api/v1/NoteTag", note_tag::routes(note_write_limit))

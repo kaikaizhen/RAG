@@ -37,7 +37,7 @@ impl NoteService {
     pub async fn list_drafts(&self, space: &SpaceContext, note_id: i32, status: &str) -> Result<Vec<crate::notes::draft::Draft>, ApiError> {
         self.get(space, note_id).await?;
         if !matches!(status, "Pending" | "Accepting" | "Accepted" | "Rejected") { return Err(HttpError::new(StatusCode::BAD_REQUEST, "不支援的草稿狀態").into()); }
-        self.notes.list_drafts(space.space_id, space.user_id, note_id, status).await
+        self.notes.list_drafts(space.space_id, space.user_id, Some(note_id), status).await
     }
     pub async fn ensure_path(&self, space: &SpaceContext, path: Option<&str>) -> Result<Option<i32>, ApiError> {
         require(space, KNOWLEDGE_WRITE)?;

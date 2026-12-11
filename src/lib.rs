@@ -6,6 +6,7 @@ pub mod auth;
 pub mod db;
 pub mod chat;
 pub mod knowledge;
+pub mod inbox;
 pub mod notes;
 pub mod webhook;
 pub mod registration;

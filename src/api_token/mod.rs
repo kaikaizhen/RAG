@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use sha2::{Digest,Sha256};
 #[derive(Debug,Clone,PartialEq,Eq)]
 pub struct Identity { pub token_id:i32,pub user_id:i32,pub name:String,pub scopes:HashSet<String>,pub space_ids:HashSet<i32> }
-impl Identity { pub fn has(&self,scope:&str)->bool { self.scopes.contains(scope) } }
+impl Identity { pub fn has(&self,scope:&str)->bool { self.scopes.contains(scope) || (scope == "inbox.read" && self.scopes.contains("inbox.write")) } }
 pub const SCOPES:&[&str]=&["knowledge.search","question.read","inbox.read","inbox.write","space.read","note.read","note.draft.read","note.write"];
 pub fn hash(value:&str)->String {Sha256::digest(value.as_bytes()).iter().map(|b|format!("{b:02x}")).collect()}
 use std::sync::Arc;
@@ -38,6 +38,10 @@ impl Service {
 pub fn required_scope(method:&str,path:&str)->Option<&'static str>{
     let path=path.trim_end_matches('/');let parts:Vec<_>=path.split('/').filter(|s|!s.is_empty()).collect();
     match parts.as_slice(){
+        ["api","v1","Inbox"] if method=="POST"=>Some("inbox.write"),
+        ["api","v1","Inbox","by-source"] if method=="GET"=>Some("inbox.read"),
+        ["api","v1","Inbox","mine"] if method=="GET"=>Some("inbox.read"),
+        ["api","v1","Inbox","by-source"] if method=="PUT"||method=="DELETE"=>Some("inbox.write"),
         ["api","v1","Question"] if method=="GET"=>Some("question.read"),
         ["api","v1","Knowledge","search"] if method=="POST"=>Some("knowledge.search"),
         ["api","v1","QaType","readable"] if method=="GET"=>Some("knowledge.search"),
