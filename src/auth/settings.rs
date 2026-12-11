@@ -74,9 +74,19 @@ mod tests {
     struct Dir(std::path::PathBuf);
     impl Dir {
         fn new() -> Self {
-            let d = std::env::temp_dir().join(format!("rag-jwt-{}-{:?}", std::process::id(), std::time::Instant::now()));
-            std::fs::create_dir_all(&d).unwrap();
-            Dir(d)
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            Self::create_unique(&std::env::temp_dir(), || format!("rag-jwt-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)))
+        }
+        fn create_unique(base: &Path, mut name: impl FnMut() -> String) -> Self {
+            loop {
+                let path = base.join(name());
+                match std::fs::create_dir(&path) {
+                    Ok(()) => return Dir(path),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => panic!("建立測試目錄失敗：{e}"),
+                }
+            }
         }
         fn write(&self, name: &str, content: &str) -> std::path::PathBuf {
             let p = self.0.join(name);
@@ -94,6 +104,19 @@ mod tests {
         let mut c = Configuration::new();
         c.add_json_str(json).unwrap();
         c
+    }
+
+    #[test]
+    fn an_existing_test_directory_is_never_shared_or_removed() {
+        let parent = Dir::new();
+        let occupied = parent.0.join("occupied");
+        std::fs::create_dir(&occupied).unwrap();
+        std::fs::write(occupied.join("keep"), "existing").unwrap();
+        let mut names = ["occupied", "available"].into_iter();
+        let separate = Dir::create_unique(&parent.0, || names.next().unwrap().into());
+        assert_eq!(separate.0, parent.0.join("available"));
+        drop(separate);
+        assert_eq!(std::fs::read_to_string(occupied.join("keep")).unwrap(), "existing");
     }
 
     #[test]
