@@ -1,5 +1,5 @@
 //! 對真實 MariaDB 的整合測試。預設跳過；要執行請設定 `RAG_TEST_MYSQL`（用完即丟的測試資料庫，**不要指向正式資料庫**，
-//! 測試會刪除並重建 `UserCache`）：
+//! 測試會刪除並重建 `UserCache`、`Space`、`AccountSpace`）：
 //!
 //! ```sh
 //! RAG_TEST_MYSQL='Server=127.0.0.1;Port=13306;Database=librs_test;User=root;Password=testpw;CharSet=utf8mb4;' cargo test --test mariadb
@@ -10,33 +10,46 @@ mod common;
 use std::sync::Arc;
 
 use axum::{Router, body::Body, http::Request};
+use common::{FakeMailer, KEY};
 use lib_app::{
-    lib_auth::SubjectTokens,
     lib_http::{self, ExceptionHandlingOptions},
-    lib_password::PasswordHasher,
     lib_repo::{Db, DbOptions, RepoError},
 };
 use rag::{
-    db::user::{MySqlUserRepository, UserRepository},
-    state::AppState,
+    Dependencies,
+    db::user::{CreateOutcome, MySqlUserRepository, NewUser, UserRepository},
+    registration::mailer::Mailer,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-async fn connect() -> Option<Db> {
-    let Ok(cs) = std::env::var("RAG_TEST_MYSQL") else {
-        eprintln!("略過：未設定 RAG_TEST_MYSQL");
-        return None;
-    };
-    let db = Db::connect(&DbOptions::from_connection_string(&cs).unwrap()).await.unwrap();
-    for statement in include_str!("schema/user_cache.sql").split(';').map(str::trim).filter(|s| !s.is_empty()) {
+async fn run_script(db: &Db, sql: &str) {
+    for statement in sql.split(';').map(str::trim).filter(|s| !s.is_empty()) {
         // 去掉整行註解再執行
         let sql: String = statement.lines().filter(|l| !l.trim_start().starts_with("--")).collect::<Vec<_>>().join("\n");
         if !sql.trim().is_empty() {
             sqlx::query(&sql).execute(db.pool()).await.unwrap();
         }
     }
-    Some(db)
+}
+
+/// 這些測試共用同一組資料表（每個測試開頭都會刪除重建），所以一次只能跑一個。
+static GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn connect() -> Option<(Db, tokio::sync::MutexGuard<'static, ()>)> {
+    let Ok(cs) = std::env::var("RAG_TEST_MYSQL") else {
+        eprintln!("略過：未設定 RAG_TEST_MYSQL");
+        return None;
+    };
+    let guard = GATE.lock().await;
+    let db = Db::connect(&DbOptions::from_connection_string(&cs).unwrap()).await.unwrap();
+    // 先刪有外鍵的表，再重建
+    for t in ["AccountSpace", "Space", "UserCache"] {
+        sqlx::query(&format!("DROP TABLE IF EXISTS `{t}`")).execute(db.pool()).await.unwrap();
+    }
+    run_script(&db, include_str!("schema/user_cache.sql")).await;
+    run_script(&db, include_str!("schema/space.sql")).await;
+    Some((db, guard))
 }
 
 async fn insert(db: &Db, account: &str, password: &str, name_zh: Option<&str>) -> i32 {
@@ -54,9 +67,45 @@ async fn stored_password(db: &Db, id: i32) -> String {
     sqlx::query_scalar("SELECT Password FROM UserCache WHERE ID = ?").bind(id).fetch_one(db.pool()).await.unwrap()
 }
 
+async fn count(db: &Db, table: &str) -> i64 {
+    sqlx::query_scalar(&format!("SELECT COUNT(*) FROM `{table}`")).fetch_one(db.pool()).await.unwrap()
+}
+
+struct App {
+    router: Router,
+    mail: Arc<FakeMailer>,
+}
+
+fn app(db: &Db, registration: bool) -> App {
+    let mail = Arc::new(FakeMailer::default());
+    let mut config = lib_app::lib_config::Configuration::new();
+    config.set("Jwt:SigningKey", KEY);
+    if registration {
+        config.add_json_str(r#"{"Registration":{"Enabled":true,"VerifyUrlBase":"https://web.test/verify-email"}}"#).unwrap();
+    }
+    let state = rag::build_state(
+        &config,
+        std::path::Path::new("."),
+        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
+    )
+    .unwrap();
+    let router = rag::routes(state)
+        .layer(lib_http::catch_panic_layer())
+        .layer(axum::middleware::from_fn_with_state(Arc::new(ExceptionHandlingOptions::default()), lib_http::exception_handling));
+    App { router, mail }
+}
+
+impl App {
+    async fn post(&self, path: &str, body: Value) -> (u16, Value) {
+        let res = self.router.clone().oneshot(Request::post(path).header("content-type", "application/json").body(Body::from(body.to_string())).unwrap()).await.unwrap();
+        let status = res.status().as_u16();
+        (status, serde_json::from_slice(&axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap()).unwrap_or(Value::Null))
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn user_repository_and_the_login_flow_against_real_mariadb() {
-    let Some(db) = connect().await else { return };
+    let Some((db, _gate)) = connect().await else { return };
     let repo = MySqlUserRepository::new(db.clone());
 
     let a = insert(&db, "userA", "passA", Some("甲")).await;
@@ -74,41 +123,126 @@ async fn user_repository_and_the_login_flow_against_real_mariadb() {
     assert_eq!(stored_password(&db, b).await, "changed");
     assert_eq!(repo.get_by_id(b).await.unwrap().unwrap().name_zh, None, "只改密碼，其他欄位不動");
     assert_eq!(stored_password(&db, a).await, "passA", "別人的密碼不動");
-    // 帳號不可重複
-    assert!(sqlx::query("INSERT INTO UserCache (Account, Password, IsActive, Manage) VALUES ('usera', 'x', 1, 'free')").execute(db.pool()).await.is_err());
+    assert!(sqlx::query("INSERT INTO UserCache (Account, Password, IsActive, Manage) VALUES ('usera', 'x', 1, 'free')").execute(db.pool()).await.is_err(), "帳號不可重複");
+    assert!(repo.account_exists("USERA").await.unwrap() && !repo.account_exists("nobody").await.unwrap());
 
     // ── 整個登入流程（真實資料庫 + 真實的 HTTP 路由）──
-    let tokens: lib_app::lib_auth::SubjectState = Arc::new(SubjectTokens::new(common::options()).unwrap());
-    let state = AppState { users: Arc::new(MySqlUserRepository::new(db.clone())), tokens, hasher: Arc::new(PasswordHasher::default()) };
-    let app: Router = rag::routes(state)
-        .layer(lib_http::catch_panic_layer())
-        .layer(axum::middleware::from_fn_with_state(Arc::new(ExceptionHandlingOptions::default()), lib_http::exception_handling));
-    let post = |path: &'static str, body: Value| {
-        let app = app.clone();
-        async move {
-            let res = app.oneshot(Request::post(path).header("content-type", "application/json").body(Body::from(body.to_string())).unwrap()).await.unwrap();
-            let status = res.status().as_u16();
-            let json: Value = serde_json::from_slice(&axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap()).unwrap_or(Value::Null);
-            (status, json)
-        }
-    };
-
-    let (status, session) = post("/api/v1/Auth/Login", json!({ "Account": "userA", "Password": "passA" })).await;
+    let app = app(&db, false);
+    let (status, session) = app.post("/api/v1/Auth/Login", json!({ "Account": "userA", "Password": "passA" })).await;
     assert_eq!((status, session["userID"].as_i64(), session["name"].as_str()), (200, Some(a as i64), Some("甲")), "{session}");
     let upgraded = stored_password(&db, a).await;
     assert!(upgraded.starts_with("pbkdf2-sha512$210000$"), "登入成功後資料庫裡的舊明文被升級: {upgraded}");
-    assert_eq!(post("/api/v1/Auth/Login", json!({ "Account": "userA", "Password": "passA" })).await.0, 200, "升級後仍可登入");
+    assert_eq!(app.post("/api/v1/Auth/Login", json!({ "Account": "userA", "Password": "passA" })).await.0, 200, "升級後仍可登入");
     assert_eq!(stored_password(&db, a).await, upgraded, "不再重寫");
-    assert_eq!(post("/api/v1/Auth/Login", json!({ "Account": "userA", "Password": "passB" })).await.0, 401);
-    assert_eq!(post("/api/v1/Auth/Login", json!({ "Account": "nobody", "Password": "x" })).await.0, 401);
-    let (status, again) = post("/api/v1/Auth/Refresh", json!({ "RefreshToken": session["refreshToken"] })).await;
+    assert_eq!(app.post("/api/v1/Auth/Login", json!({ "Account": "userA", "Password": "passB" })).await.0, 401);
+    assert_eq!(app.post("/api/v1/Auth/Login", json!({ "Account": "nobody", "Password": "x" })).await.0, 401);
+    let (status, again) = app.post("/api/v1/Auth/Refresh", json!({ "RefreshToken": session["refreshToken"] })).await;
     assert_eq!((status, again["userID"].as_i64()), (200, Some(a as i64)));
     sqlx::query("DELETE FROM UserCache WHERE ID = ?").bind(a).execute(db.pool()).await.unwrap();
-    assert_eq!(post("/api/v1/Auth/Refresh", json!({ "RefreshToken": session["refreshToken"] })).await.0, 401, "帳號被刪除後換發失敗");
+    assert_eq!(app.post("/api/v1/Auth/Refresh", json!({ "RefreshToken": session["refreshToken"] })).await.0, 401, "帳號被刪除後換發失敗");
 
     // 非 ASCII 的中文名稱在 latin1 預設的資料表裡也能正確往返（NameZh 欄位是 utf8mb4）
     let c = insert(&db, "userC", "passC", Some("哈囉 🌏")).await;
     assert_eq!(repo.get_by_id(c).await.unwrap().unwrap().name_zh.as_deref(), Some("哈囉 🌏"));
+}
 
-    sqlx::query("DROP TABLE UserCache").execute(db.pool()).await.unwrap();
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn registration_creates_user_space_and_membership_in_one_transaction() {
+    let Some((db, _gate)) = connect().await else { return };
+    let repo = MySqlUserRepository::new(db.clone());
+    let new_user = |account: &str| NewUser { account: account.into(), password_hash: "pbkdf2-sha512$1000$AA==$AA==".into(), name_zh: "小明".into(), name_en: "Ming".into(), name_other: "명".into() };
+
+    // ── 建立：三張表一起寫入 ──
+    let CreateOutcome::Created(id) = repo.create_with_personal_space(new_user("new@example.com")).await.unwrap() else { panic!("應該建立成功") };
+    let (key, name, active, created): (String, String, bool, String) =
+        sqlx::query_as("SELECT s.`Key`, s.Name, s.IsActive, CAST(s.CreateAt AS CHAR) FROM Space s JOIN AccountSpace a ON a.SpaceID = s.ID WHERE a.UserID = ?").bind(id).fetch_one(db.pool()).await.unwrap();
+    assert_eq!((key.as_str(), name.as_str(), active), (format!("u-{id}").as_str(), "小明 的空間", true));
+    assert!(created.starts_with("20"), "CreateAt 由資料表預設值填入: {created}");
+    let (role, default, member_active): (String, bool, bool) = sqlx::query_as("SELECT Role, IsDefault, IsActive FROM AccountSpace WHERE UserID = ?").bind(id).fetch_one(db.pool()).await.unwrap();
+    assert_eq!((role.as_str(), default, member_active), ("owner", true, true));
+    let u = repo.get_by_id(id).await.unwrap().unwrap();
+    // NameEn 與 NameOther 在正式資料庫是 latin1 欄位，非 latin1 的字元（例如韓文）寫入時會變成 `?`；舊版後端面對同一張表也是如此。
+    // NameZh 是 utf8mb4，中文名稱不受影響。
+    assert_eq!((u.manage.as_str(), u.is_active, u.name_zh.as_deref(), u.name_en.as_deref(), u.name_other.as_deref()), ("free", true, Some("小明"), Some("Ming"), Some("?")));
+
+    // ── 帳號已存在：不留下半套資料 ──
+    assert_eq!(repo.create_with_personal_space(new_user("NEW@example.com")).await.unwrap(), CreateOutcome::AlreadyExists, "不分大小寫");
+    assert_eq!((count(&db, "UserCache").await, count(&db, "Space").await, count(&db, "AccountSpace").await), (1, 1, 1));
+
+    // ── 交易中途失敗：整個回復，連使用者都不留 ──
+    let next: u64 = sqlx::query_scalar("SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'UserCache'").fetch_one(db.pool()).await.unwrap();
+    sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES (?, 'blocker', 1)").bind(format!("u-{next}")).execute(db.pool()).await.unwrap();
+    assert!(repo.create_with_personal_space(new_user("rollback@example.com")).await.is_err(), "空間代號衝突，整個建立失敗");
+    assert!(!repo.account_exists("rollback@example.com").await.unwrap(), "使用者也被回復");
+    assert_eq!((count(&db, "UserCache").await, count(&db, "AccountSpace").await), (1, 1));
+    sqlx::query("DELETE FROM Space WHERE Name = 'blocker'").execute(db.pool()).await.unwrap();
+
+    // ── 同時被建立兩次：只有一組資料，輸的那個得到 AlreadyExists ──
+    let results = futures_join(vec![
+        tokio::spawn({
+            let r = MySqlUserRepository::new(db.clone());
+            let u = new_user("race@example.com");
+            async move { r.create_with_personal_space(u).await }
+        }),
+        tokio::spawn({
+            let r = MySqlUserRepository::new(db.clone());
+            let u = new_user("race@example.com");
+            async move { r.create_with_personal_space(u).await }
+        }),
+    ])
+    .await;
+    let created = results.iter().filter(|r| matches!(r, Ok(CreateOutcome::Created(_)))).count();
+    assert_eq!((created, results.iter().filter(|r| matches!(r, Ok(CreateOutcome::AlreadyExists))).count()), (1, 1), "{results:?}");
+    let race_users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM UserCache WHERE Account = 'race@example.com'").fetch_one(db.pool()).await.unwrap();
+    assert_eq!(race_users, 1);
+    assert_eq!((count(&db, "Space").await, count(&db, "AccountSpace").await), (2, 2), "兩個帳號各一個空間，沒有多出來的");
+
+    // 名稱很長時，空間名稱被截斷在欄位長度內
+    let long = NewUser { name_zh: "長".repeat(50), ..new_user("long@example.com") };
+    let CreateOutcome::Created(long_id) = repo.create_with_personal_space(long).await.unwrap() else { panic!() };
+    let space_name: String = sqlx::query_scalar("SELECT s.Name FROM Space s WHERE s.`Key` = ?").bind(format!("u-{long_id}")).fetch_one(db.pool()).await.unwrap();
+    assert_eq!(space_name.chars().count(), 54, "50 個字 + ' 的空間'");
+
+    // ── 刪除帳號時成員資格一併移除（外鍵 CASCADE），空間仍在 ──
+    sqlx::query("DELETE FROM UserCache WHERE ID = ?").bind(id).execute(db.pool()).await.unwrap();
+    let memberships: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM AccountSpace WHERE UserID = ?").bind(id).fetch_one(db.pool()).await.unwrap();
+    assert_eq!(memberships, 0);
+}
+
+async fn futures_join<T: Send + 'static>(handles: Vec<tokio::task::JoinHandle<T>>) -> Vec<T> {
+    let mut out = Vec::new();
+    for h in handles {
+        out.push(h.await.unwrap());
+    }
+    out
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_whole_registration_flow_against_real_mariadb() {
+    let Some((db, _gate)) = connect().await else { return };
+    let app = app(&db, true);
+
+    let (status, body) = app.post("/api/v1/Auth/Register", json!({ "Account": "Flow@Example.com", "Password": "correct-horse-battery", "NameZh": "流程" })).await;
+    assert_eq!((status, body["status"].as_str()), (200, Some("pending")));
+    assert_eq!(count(&db, "UserCache").await, 0, "點連結之前資料庫裡沒有帳號");
+    let token = app.mail.last_token();
+
+    assert_eq!(app.post("/api/v1/Auth/VerifyEmail", json!({ "Token": token })).await.0, 200);
+    assert_eq!(app.post("/api/v1/Auth/VerifyEmail", json!({ "Token": token })).await.0, 200, "同一個連結點兩次無害");
+    assert_eq!((count(&db, "UserCache").await, count(&db, "Space").await, count(&db, "AccountSpace").await), (1, 1, 1));
+
+    let (status, session) = app.post("/api/v1/Auth/Login", json!({ "Account": "flow@example.com", "Password": "correct-horse-battery" })).await;
+    assert_eq!((status, session["name"].as_str(), session["manage"].as_str()), (200, Some("流程"), Some("free")), "{session}");
+    let stored: String = sqlx::query_scalar("SELECT Password FROM UserCache WHERE Account = 'flow@example.com'").fetch_one(db.pool()).await.unwrap();
+    assert!(stored.starts_with("pbkdf2-sha512$210000$") && !stored.contains("correct-horse"), "{stored}");
+    assert_eq!(app.post("/api/v1/Auth/Login", json!({ "Account": "flow@example.com", "Password": "wrong-password" })).await.0, 401);
+
+    // 同時點兩次連結（真的並行）：仍然只有一個帳號與一個空間
+    let (status, _) = app.post("/api/v1/Auth/Register", json!({ "Account": "race2@example.com", "Password": "correct-horse-battery" })).await;
+    assert_eq!(status, 200);
+    let token = app.mail.last_token();
+    let (a, b) = tokio::join!(app.post("/api/v1/Auth/VerifyEmail", json!({ "Token": token })), app.post("/api/v1/Auth/VerifyEmail", json!({ "Token": token })));
+    assert_eq!((a.0, b.0), (200, 200));
+    let race: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM UserCache WHERE Account = 'race2@example.com'").fetch_one(db.pool()).await.unwrap();
+    assert_eq!((race, count(&db, "Space").await), (1, 2));
 }

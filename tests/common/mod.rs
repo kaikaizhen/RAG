@@ -16,11 +16,15 @@ use axum::{
     routing::get,
 };
 use lib_app::{
-    lib_auth::{SubjectState, SubjectTokenOptions, SubjectTokens},
+    lib_auth::{SubjectState, SubjectTokenOptions},
     lib_http::{self, ExceptionHandlingOptions},
-    lib_password::PasswordHasher,
+    lib_mail::{MailError, MailRequest},
 };
-use rag::{auth::CurrentUser, db::user::{InMemoryUserRepository, UserCache}, state::AppState};
+use rag::{
+    auth::CurrentUser,
+    db::user::{InMemoryUserRepository, UserCache},
+    registration::mailer::Mailer,
+};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -55,26 +59,81 @@ pub fn seed() -> Vec<UserCache> {
     vec![user(1, "userA", "passA", Some("甲"), "free"), user(2, "userB", "passB", Some("乙"), "admin")]
 }
 
+/// 假的寄信：記下寄出的信，可以切換成失敗。
+#[derive(Default)]
+pub struct FakeMailer {
+    pub sent: std::sync::Mutex<Vec<MailRequest>>,
+    pub fail: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl Mailer for FakeMailer {
+    async fn send(&self, request: MailRequest) -> Result<(), MailError> {
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(MailError::Delivery);
+        }
+        self.sent.lock().unwrap().push(request);
+        Ok(())
+    }
+}
+
+impl FakeMailer {
+    pub fn count(&self) -> usize {
+        self.sent.lock().unwrap().len()
+    }
+    pub fn last(&self) -> MailRequest {
+        self.sent.lock().unwrap().last().cloned().expect("沒有寄出任何信")
+    }
+    /// 從最後一封信取出驗證連結裡的 token。
+    pub fn last_token(&self) -> String {
+        let body = self.last().body;
+        let start = body.find("token=").expect("信裡沒有驗證連結") + "token=".len();
+        body[start..].chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '%' | '.')).collect()
+    }
+}
+
 pub struct Harness {
     pub app: Router,
     pub users: Arc<InMemoryUserRepository>,
     pub tokens: SubjectState,
     pub clock: Arc<AtomicI64>,
+    pub mail: Arc<FakeMailer>,
 }
 
-pub fn harness_at(now: i64, users: Vec<UserCache>) -> Harness {
+/// `registration` 是 `Registration` 區段的 JSON；沒給就是預設（關閉）。`with_mailer` 為 false 代表沒有設定寄信。
+pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>, with_mailer: bool) -> Harness {
     let clock = Arc::new(AtomicI64::new(now));
     let c = clock.clone();
-    let tokens: SubjectState = Arc::new(SubjectTokens::with_clock(options(), Arc::new(move || c.load(Ordering::SeqCst))).unwrap());
     let repo = Arc::new(InMemoryUserRepository::with(users));
-    let state = AppState { users: repo.clone(), tokens: tokens.clone(), hasher: Arc::new(PasswordHasher::default()) };
+    let mail = Arc::new(FakeMailer::default());
+    let mut config = lib_app::lib_config::Configuration::new();
+    config.set("Jwt:SigningKey", KEY);
+    if let Some(r) = registration {
+        config.add_json_str(&json!({ "Registration": r }).to_string()).unwrap();
+    }
+    let state = rag::build_state(
+        &config,
+        std::path::Path::new("."),
+        rag::Dependencies { users: repo.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
+    )
+    .unwrap();
+    let tokens = state.tokens.clone();
     // 受保護端點的代表：任何 `CurrentUser` 檢查都一樣，所以用一個最小的路由測試
     let protected = Router::new().route("/api/v1/Test/Me", get(|CurrentUser(id): CurrentUser| async move { id.to_string() })).with_state(state.clone());
     let app = rag::routes(state)
         .merge(protected)
         .layer(lib_http::catch_panic_layer())
         .layer(axum::middleware::from_fn_with_state(Arc::new(ExceptionHandlingOptions::default()), lib_http::exception_handling));
-    Harness { app, users: repo, tokens, clock }
+    Harness { app, users: repo, tokens, clock, mail }
+}
+
+pub fn harness_at(now: i64, users: Vec<UserCache>) -> Harness {
+    harness_full(now, users, None, false)
+}
+
+/// 啟用自行註冊（驗證頁在 https://web.test/verify-email），並接上假的寄信。
+pub fn registration_harness() -> Harness {
+    harness_full(now_secs(), seed(), Some(json!({ "Enabled": true, "VerifyUrlBase": "https://web.test/verify-email", "ResendCooldownSeconds": 60 })), true)
 }
 
 pub fn now_secs() -> i64 {

@@ -13,8 +13,8 @@
 | --- | --- |
 | 骨架：設定、日誌、例外處理、CORS、`/health` | ✅ |
 | 驗證：`POST /api/v1/Auth/Login`、`Refresh`；目前使用者（`CurrentUser`） | ✅ 既有使用者的密碼與登入狀態不用重設 |
-| 註冊與信箱驗證、速率限制 | 尚未移植 |
-| 使用者、Space、知識庫、聊天、筆記、Webhook、應用程式權杖 | 尚未移植 |
+| 自行註冊：`POST /api/v1/Auth/Register`、`VerifyEmail`（驗證信、點連結才建立帳號與個人 Space、同信箱冷卻、流量上限） | ✅ 舊系統已寄出、尚未點擊的驗證連結仍然有效 |
+| 使用者（查詢／更新／刪除，刪除會牽涉問答與向量服務）、Space、知識庫、聊天、筆記、Webhook、應用程式權杖 | 尚未移植 |
 
 ## 同時開發 LibraryRs
 
@@ -51,10 +51,30 @@ cargo run                       # 預設 0.0.0.0:8006，GET /health
 cargo test                      # 不需要任何外部服務
 ```
 
-對真實 MariaDB 的整合測試預設跳過；要執行請先起一個用完即丟的資料庫（**不要指向正式資料庫**，測試會刪除並重建 `UserCache`）：
+對真實 MariaDB 的整合測試預設跳過；要執行請先起一個用完即丟的資料庫（**不要指向正式資料庫**，測試會刪除並重建 `UserCache`、`Space`、`AccountSpace`）：
 
 ```bash
 docker run -d --name rag-test-mariadb -p 127.0.0.1:13306:3306 -e MARIADB_ROOT_PASSWORD=testpw -e MARIADB_DATABASE=rag_test mariadb:10.11 --sql-mode="" --character-set-server=utf8mb4
 RAG_TEST_MYSQL='Server=127.0.0.1;Port=13306;Database=rag_test;User=root;Password=testpw;CharSet=utf8mb4;' cargo test --test mariadb
 docker rm -f rag-test-mariadb
 ```
+
+## 自行註冊
+
+預設**關閉**。開啟時需要同時設定寄信與驗證頁網址，缺一個就啟動失敗：
+
+| 設定 | 說明 |
+| --- | --- |
+| `Registration:Enabled` | `true` 才開放 |
+| `Registration:VerifyUrlBase` | 前端驗證頁的完整網址，信中連結是「此網址?token=…」 |
+| `Registration:TokenLifetimeHours` | 連結有效時數，預設 24 |
+| `Registration:ResendCooldownSeconds` | 同一信箱的冷卻時間，預設 60 |
+| `Registration:PasswordMinLength` | 密碼最短長度，預設 8（最長固定 128） |
+| `Registration:ServiceName` | 信件上的服務名稱，預設 RAGence |
+| `Library:Mail:Host` / `Account` / `Password`（`Port`、`UseSsl`、`DefaultFromName`） | SMTP 寄信 |
+
+流程：`Register` 收到信箱與密碼後寄驗證信（不論信箱是否已註冊，回應都相同，避免被用來探測帳號）→ 使用者點信中連結，前端呼叫 `VerifyEmail` → **這時才建立帳號**，並在同一個交易裡建立個人 Space（`u-<使用者編號>`，角色 owner、預設）。註冊資料（含密碼雜湊）加密放在連結內，點擊之前資料庫裡不存在該帳號。
+
+`Register` 全域每分鐘最多 30 次，`VerifyEmail` 依用戶端 IP 每分鐘最多 60 次，超過回 429。放在反向代理後面時看到的多半是代理的位址，所以寄信的 `Register` 以全域為單位。
+
+> **已知限制**：`UserCache.NameEn` 與 `NameOther` 在資料庫裡是 latin1 欄位，非 latin1 的字元（例如韓文）寫入時會變成 `?`；`NameZh` 是 utf8mb4，中文名稱不受影響。要完整保存請先把這兩個欄位改成 utf8mb4。
