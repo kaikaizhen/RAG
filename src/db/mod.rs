@@ -5,3 +5,4 @@ pub mod space;
 pub mod user;
 
 pub mod question;
+pub mod chat;

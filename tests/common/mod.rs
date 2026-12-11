@@ -123,7 +123,7 @@ pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        rag::Dependencies { users: repo.clone(), spaces: repo.clone(), qa: qa.clone(), questions: questions.clone(), gateway: gateway.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
+        rag::Dependencies { users: repo.clone(), spaces: repo.clone(), qa: qa.clone(), questions: questions.clone(), chats: Arc::new(rag::db::chat::InMemoryChatRepository::default()), gateway: gateway.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
     )
     .unwrap();
     let tokens = state.tokens.clone();
@@ -287,6 +287,9 @@ pub struct FakeGateway {
     pub fail_delete: std::sync::atomic::AtomicBool,
     pub hits: std::sync::Mutex<Vec<rag::rag::SearchHit>>,
     pub searches: std::sync::Mutex<Vec<(i32, Vec<i32>, Option<String>)>>,
+    pub answers: std::sync::Mutex<Vec<(i32, Vec<i32>)>>,
+    pub answer: std::sync::Mutex<Option<String>>,
+    pub no_related: std::sync::atomic::AtomicBool,
 }
 #[async_trait::async_trait]
 impl rag::rag::RagGateway for FakeGateway {
@@ -301,7 +304,10 @@ impl rag::rag::RagGateway for FakeGateway {
         if self.fail_delete.load(Ordering::SeqCst) { return Err(lib_http::HttpError::new(StatusCode::INTERNAL_SERVER_ERROR, "DeleteVector API Error")); }
         Ok(())
     }
-    async fn ask(&self, _: &rag::rag::RagScope, _: &str, _: Option<&str>) -> Result<rag::rag::ChatAnswer, lib_http::HttpError> { unimplemented!() }
+    async fn ask(&self, scope: &rag::rag::RagScope, _: &str, _: Option<&str>) -> Result<rag::rag::ChatAnswer, lib_http::HttpError> {
+        self.answers.lock().unwrap().push((scope.space_id(), scope.search_space_ids().to_vec()));
+        Ok(rag::rag::ChatAnswer { answer: self.answer.lock().unwrap().clone().unwrap_or_else(|| "答案".into()), related: if self.no_related.load(Ordering::SeqCst) { vec![] } else { vec!["標題".into()] }, ..Default::default() })
+    }
     async fn search(&self, scope: &rag::rag::RagScope, _: &str, _: i32, kind: Option<&str>) -> Result<Vec<rag::rag::SearchHit>, lib_http::HttpError> {
         self.searches.lock().unwrap().push((scope.space_id(), scope.search_space_ids().to_vec(), kind.map(str::to_owned)));
         Ok(self.hits.lock().unwrap().clone())
