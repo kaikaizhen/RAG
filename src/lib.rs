@@ -5,6 +5,7 @@ pub mod auth;
 pub mod db;
 pub mod knowledge;
 pub mod registration;
+pub mod rag;
 pub mod space;
 pub mod state;
 
@@ -24,15 +25,16 @@ use lib_app::{
 use serde_json::json;
 
 use crate::{
-    db::{qa::QaTypeRepository, space::SpaceRepository, user::UserRepository},
-    knowledge::qa_type::QaTypeService,
+    db::{qa::QaTypeRepository, question::QuestionRepository, space::SpaceRepository, user::UserRepository},
+    knowledge::{qa_type::QaTypeService, question::QuestionService},
+    rag::{RagGateway, HttpRagGateway},
     registration::{RegistrationOptions, RegistrationService, mailer::{Mailer, RegistrationMailer}, token::RegistrationTokens},
     space::SpaceManagement,
     state::AppState,
 };
 
 /// RAG_Server（Python 向量服務）的位址設定，設定檔區段 `RagOption`。
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct RagOption {
     pub base_url: String,
@@ -41,6 +43,8 @@ pub struct RagOption {
     pub search_url: String,
     pub delete_url: String,
     pub collection_url: String,
+    pub internal_api_key: String,
+    pub public_space_id: i32,
 }
 
 impl Default for RagOption {
@@ -52,6 +56,8 @@ impl Default for RagOption {
             search_url: "/search".into(),
             delete_url: "/questions/".into(),
             collection_url: "/collections".into(),
+            internal_api_key: String::new(),
+            public_space_id: 0,
         }
     }
 }
@@ -66,6 +72,8 @@ pub struct Dependencies {
     pub users: Arc<dyn UserRepository>,
     pub spaces: Arc<dyn SpaceRepository>,
     pub qa: Arc<dyn QaTypeRepository>,
+    pub questions: Arc<dyn QuestionRepository>,
+    pub gateway: Arc<dyn RagGateway>,
     /// 沒有就是沒設定寄信，不開放註冊。
     pub mailer: Option<Arc<dyn Mailer>>,
     /// 以秒為單位的 Unix 時間（權杖與冷卻期共用）。
@@ -96,7 +104,8 @@ pub fn build_state(config: &Configuration, base_dir: &Path, deps: Dependencies) 
     let mut state = AppState {
         users: deps.users,
         space_management: Arc::new(SpaceManagement::new(deps.spaces.clone())),
-        qa_types: Arc::new(QaTypeService::new(deps.qa, deps.spaces.clone())),
+        qa_types: Arc::new(QaTypeService::new(deps.qa.clone(), deps.spaces.clone())),
+        questions: Arc::new(QuestionService { questions: deps.questions, qa: deps.qa, gateway: deps.gateway }),
         spaces: deps.spaces,
         tokens: Arc::new(SubjectTokens::with_clock(jwt, deps.clock)?),
         hasher,
@@ -110,14 +119,15 @@ pub fn build_state(config: &Configuration, base_dir: &Path, deps: Dependencies) 
 
 /// 組裝整個應用程式。設定有誤（金鑰、CORS、註冊…）會回傳錯誤：啟動就失敗，而不是帶病運行。
 /// `base_dir` 是預設密鑰檔 `encryption_config.json` 所在的目錄。
-pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, users: Arc<dyn UserRepository>, spaces: Arc<dyn SpaceRepository>, qa: Arc<dyn QaTypeRepository>) -> Result<App, Box<dyn std::error::Error>> {
+pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, users: Arc<dyn UserRepository>, spaces: Arc<dyn SpaceRepository>, qa: Arc<dyn QaTypeRepository>, questions: Arc<dyn QuestionRepository>) -> Result<App, Box<dyn std::error::Error>> {
     let logging: LoggingOptions = config.bind("Library:Logging")?;
     let cors: CorsPolicyOptions = config.bind("Library:Cors")?;
     let exceptions: ExceptionHandlingOptions = config.bind("Library:ExceptionHandling")?;
     // 有設定 `Library:Mail:Host` 才建立寄信服務（建立時會驗證必填欄位）
     let mail: MailOptions = config.bind("Library:Mail")?;
     let mailer: Option<Arc<dyn Mailer>> = if mail.host.trim().is_empty() { None } else { Some(Arc::new(MailService::new(mail)?)) };
-    let state = build_state(config, base_dir, Dependencies { users, spaces, qa, mailer, clock: system_clock() })?;
+    let gateway = Arc::new(HttpRagGateway::new(config.bind("RagOption")?)?);
+    let state = build_state(config, base_dir, Dependencies { users, spaces, qa, questions, gateway, mailer, clock: system_clock() })?;
     Ok(App::builder()
         .development(lib_config::is_development(environment))
         .logging_with(logging)
@@ -143,7 +153,7 @@ mod tests {
     fn build(json: &str) -> Result<App, Box<dyn std::error::Error>> {
         {
             let repo = Arc::new(InMemoryUserRepository::default());
-            build_app(&config(json), "Production", Path::new("."), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default()))
+            build_app(&config(json), "Production", Path::new("."), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default()), Arc::new(crate::db::question::InMemoryQuestionRepository::default()))
         }
     }
 
@@ -157,7 +167,7 @@ mod tests {
         };
         {
             let repo = Arc::new(InMemoryUserRepository::default());
-            assert!(build_app(&c, "Production", Path::new("."), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default())).is_ok());
+            assert!(build_app(&c, "Production", Path::new("."), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default()), Arc::new(crate::db::question::InMemoryQuestionRepository::default())).is_ok());
         }
         let rag: RagOption = c.bind("RagOption").unwrap();
         assert_eq!((rag.base_url.as_str(), rag.ask_url.as_str()), ("http://localhost:8007", "/ask"));
@@ -187,7 +197,7 @@ mod tests {
         let mut c = Configuration::new();
         c.add_json_str("{}").unwrap();
         let repo = Arc::new(InMemoryUserRepository::default());
-        assert!(build_app(&c, "Production", Path::new("/nonexistent"), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default())).is_err());
+        assert!(build_app(&c, "Production", Path::new("/nonexistent"), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default()), Arc::new(crate::db::question::InMemoryQuestionRepository::default())).is_err());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # RAG（Rust 版）
 
-本分支 `rust-version-main` 只保留 Rust 後端；.NET 版原始碼請見 `main`。
+本分支提供 Rust 後端。
 
 - 共用函式庫：[library-rs](https://github.com/kaikaizhen/library-rs)，以 git 相依（`develop` 分支），不需要另外 clone 就能建置
 - 舊版 OpenAPI／Postman 契約：`docs/legacy-dotnet/`，移植時以它為驗收依據
@@ -16,7 +16,8 @@
 | 自行註冊：`POST /api/v1/Auth/Register`、`VerifyEmail`（驗證信、點連結才建立帳號與個人 Space、同信箱冷卻、流量上限） | ✅ 舊系統已寄出、尚未點擊的驗證連結仍然有效 |
 | 空間：`GET /api/v1/Space`、`POST`（每人最多擁有 10 個，每分鐘 5 次）、`PUT /{id}`、`GET /current`；用 `X-Space-Id` 選擇空間，依成員資格決定權限 | ✅ |
 | 問題種類與細項：`/api/v1/QaType`（含跨空間的 `GET /readable`）、`/api/v1/QaTypeItem`；缺的語言名稱由其他語言補上，仍有問題使用就不能刪（409） | ✅ |
-| 使用者（查詢／更新／刪除，刪除會牽涉問答與向量服務）、問題與向量檢索、聊天、筆記、Webhook、應用程式權杖 | 尚未移植 |
+| 問題：`/api/v1/Question`；依使用者與空間隔離，寫入同步向量服務 | ✅ |
+| 使用者（查詢／更新／刪除，刪除會牽涉問答與向量服務）、向量檢索、聊天、筆記、Webhook、應用程式權杖 | 尚未移植 |
 
 ## 同時開發 LibraryRs
 
@@ -42,6 +43,7 @@ cargo --config .cargo/local.toml test
 # 需要 MariaDB / MySQL（資料表結構見 tests/schema/）與 JWT 簽章金鑰（至少 32 位元組）
 export ConnectionStrings__DefaultConnection='Server=127.0.0.1;Port=3306;Database=…;User=…;Password=…;CharSet=utf8mb4;'
 export Jwt__SigningKey='…'      # 或放在 encryption_config.json：{"JWT_SECRET_KEY": "…"}
+export RagOption__InternalApiKey='…'  # 與向量服務使用相同的內部金鑰
 cargo run                       # 預設 0.0.0.0:8006，GET /health
 ```
 

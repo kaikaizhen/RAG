@@ -91,7 +91,7 @@ fn app(db: &Db, registration: bool) -> App {
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), spaces: Arc::new(MySqlSpaceRepository::new(db.clone())), qa: Arc::new(rag::db::qa::MySqlQaTypeRepository::new(db.clone())), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
+        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), spaces: Arc::new(MySqlSpaceRepository::new(db.clone())), qa: Arc::new(rag::db::qa::MySqlQaTypeRepository::new(db.clone())), questions: Arc::new(rag::db::question::MySqlQuestionRepository::new(db.clone())), gateway: Arc::new(rag::rag::HttpRagGateway::new(Default::default()).unwrap()), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
     )
     .unwrap();
     let router = rag::routes(state)
@@ -397,4 +397,67 @@ async fn qa_type_repository_against_real_mariadb() {
     assert_eq!(count(&db, "QaItemType").await, 1, "只剩別的空間的那一個細項");
     assert!(!repo.type_in_space(space_a, t1).await.unwrap());
     assert_eq!(repo.delete_type(space_a, t1).await.unwrap(), DeleteOutcome::NotFound);
+}
+
+#[tokio::test]
+async fn question_repository_transactions_and_space_isolation_against_real_mariadb() {
+    use rag::db::question::{MySqlQuestionRepository, Question, QuestionRepository};
+    let Some((db, _gate)) = connect().await else { return };
+    let user = insert(&db, "q-user", "pass", None).await;
+    let other = insert(&db, "q-other", "pass", None).await;
+    let space = sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES ('q-space', 'Q', 1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let qa = MySqlQaTypeRepository::new(db.clone());
+    qa.create_type(space, names("t", "t", "t")).await.unwrap();
+    let kind = qa.types(space).await.unwrap()[0].id;
+    qa.create_item(kind, names("i", "i", "i")).await.unwrap();
+    let item = qa.items(space).await.unwrap()[0].id;
+    assert_eq!(qa.item_type_id(space, item).await.unwrap(), Some(kind));
+    let q = Question { id: 0, qa_item_type_id: item, user_id: user, space_id: space, question: Some("問題".into()), answer: Some("答案".into()), vector_id: None, status: "Verified".into(), create_at: String::new(), update_at: None };
+    let repo = MySqlQuestionRepository::new(db.clone());
+    let mut tx = repo.begin().await.unwrap();
+    tx.insert(&q).await.unwrap();
+    drop(tx);
+    assert_eq!(count(&db, "Questions").await, 0);
+    let mut tx = repo.begin().await.unwrap();
+    let id = tx.insert(&q).await.unwrap();
+    tx.set_vector(id, "v-1").await.unwrap();
+    tx.commit().await.unwrap();
+    let mut stored = repo.get(id, user, space).await.unwrap().unwrap();
+    assert_eq!(stored.vector_id.as_deref(), Some("v-1"));
+    assert_eq!(stored.question.as_deref(), Some("問題"));
+    assert!(stored.create_at.contains('T'));
+    assert!(repo.get(id, other, space).await.unwrap().is_none());
+    assert!(repo.list(user, space, Some(item + 1)).await.unwrap().is_empty());
+    assert_eq!(repo.list(user, space, None).await.unwrap().len(), 1);
+    assert_eq!(qa.delete_item(space, item).await.unwrap(), DeleteOutcome::InUse);
+    stored.question = Some("x".repeat(70_000)); stored.status = "Stale".into();
+    repo.update(&stored).await.unwrap();
+    let updated = repo.get(id, user, space).await.unwrap().unwrap();
+    assert_eq!(updated.status, "Stale");
+    assert_eq!(updated.question.unwrap().len(), 65_535);
+    repo.delete(id, other, space).await.unwrap();
+    assert_eq!(count(&db, "Questions").await, 1);
+    repo.delete(id, user, space).await.unwrap();
+    assert_eq!(qa.delete_item(space, item).await.unwrap(), DeleteOutcome::Deleted);
+}
+
+#[tokio::test]
+async fn question_creation_compensates_vector_when_database_update_fails() {
+    use rag::{db::question::MySqlQuestionRepository, knowledge::question::{QuestionInput, QuestionService}, space::{SpaceContext, roles::permissions::KNOWLEDGE_WRITE}};
+    let Some((db, _gate)) = connect().await else { return };
+    let user = insert(&db, "q-user", "pass", None).await;
+    let space = sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES ('q-space', 'Q', 1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let qa = Arc::new(MySqlQaTypeRepository::new(db.clone()));
+    qa.create_type(space, names("t", "t", "t")).await.unwrap();
+    let kind = qa.types(space).await.unwrap()[0].id;
+    qa.create_item(kind, names("i", "i", "i")).await.unwrap();
+    let item = qa.items(space).await.unwrap()[0].id;
+    sqlx::query("CREATE TRIGGER question_fail_update BEFORE UPDATE ON Questions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test failure'").execute(db.pool()).await.unwrap();
+    let gateway = Arc::new(common::FakeGateway::default());
+    let service = QuestionService { questions: Arc::new(MySqlQuestionRepository::new(db.clone())), qa, gateway: gateway.clone() };
+    let context = SpaceContext { user_id: user, space_id: space, space_key: "q-space".into(), space_name: "Q".into(), role: "member".into(), permissions: [KNOWLEDGE_WRITE].into() };
+    let input = QuestionInput { qa_item_type_id: item, question: "q".into(), answer: "a".into(), status: None };
+    assert!(service.create(&context, input).await.is_err());
+    assert_eq!(gateway.deletes.lock().unwrap().as_slice(), ["vector-1"]);
+    assert_eq!(count(&db, "Questions").await, 0);
 }

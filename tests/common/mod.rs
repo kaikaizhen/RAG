@@ -99,6 +99,8 @@ pub struct Harness {
     pub app: Router,
     pub users: Arc<InMemoryUserRepository>,
     pub qa: Arc<InMemoryQaTypeRepository>,
+    pub questions: Arc<rag::db::question::InMemoryQuestionRepository>,
+    pub gateway: Arc<FakeGateway>,
     pub tokens: SubjectState,
     pub clock: Arc<AtomicI64>,
     pub mail: Arc<FakeMailer>,
@@ -109,7 +111,9 @@ pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>
     let clock = Arc::new(AtomicI64::new(now));
     let c = clock.clone();
     let repo = Arc::new(InMemoryUserRepository::with(users));
-    let qa = Arc::new(InMemoryQaTypeRepository::default());
+    let questions = Arc::new(rag::db::question::InMemoryQuestionRepository::default());
+    let gateway = Arc::new(FakeGateway::default());
+    let qa = Arc::new(InMemoryQaTypeRepository::with_questions(questions.clone()));
     let mail = Arc::new(FakeMailer::default());
     let mut config = lib_app::lib_config::Configuration::new();
     config.set("Jwt:SigningKey", KEY);
@@ -119,7 +123,7 @@ pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        rag::Dependencies { users: repo.clone(), spaces: repo.clone(), qa: qa.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
+        rag::Dependencies { users: repo.clone(), spaces: repo.clone(), qa: qa.clone(), questions: questions.clone(), gateway: gateway.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
     )
     .unwrap();
     let tokens = state.tokens.clone();
@@ -129,7 +133,7 @@ pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>
         .merge(protected)
         .layer(lib_http::catch_panic_layer())
         .layer(axum::middleware::from_fn_with_state(Arc::new(ExceptionHandlingOptions::default()), lib_http::exception_handling));
-    Harness { app, users: repo, qa, tokens, clock, mail }
+    Harness { app, users: repo, qa, questions, gateway, tokens, clock, mail }
 }
 
 pub fn harness_at(now: i64, users: Vec<UserCache>) -> Harness {
@@ -273,4 +277,33 @@ pub fn claims(subject: Option<&str>, token_use: Option<&str>, now: i64, nbf: i64
         c["token_use"] = t.into();
     }
     c
+}
+
+#[derive(Default)]
+pub struct FakeGateway {
+    pub upserts: std::sync::Mutex<Vec<rag::rag::VectorQuestion>>,
+    pub deletes: std::sync::Mutex<Vec<String>>,
+    pub fail_upsert: std::sync::atomic::AtomicBool,
+    pub fail_delete: std::sync::atomic::AtomicBool,
+}
+#[async_trait::async_trait]
+impl rag::rag::RagGateway for FakeGateway {
+    async fn collections(&self) -> Result<Vec<String>, lib_http::HttpError> { Ok(vec![]) }
+    async fn upsert(&self, _: &rag::rag::RagScope, q: rag::rag::VectorQuestion) -> Result<String, lib_http::HttpError> {
+        self.upserts.lock().unwrap().push(q);
+        if self.fail_upsert.load(Ordering::SeqCst) { return Err(lib_http::HttpError::new(StatusCode::INTERNAL_SERVER_ERROR, "ToVector API Error")); }
+        Ok("vector-1".into())
+    }
+    async fn delete(&self, _: &rag::rag::RagScope, id: &str) -> Result<(), lib_http::HttpError> {
+        self.deletes.lock().unwrap().push(id.into());
+        if self.fail_delete.load(Ordering::SeqCst) { return Err(lib_http::HttpError::new(StatusCode::INTERNAL_SERVER_ERROR, "DeleteVector API Error")); }
+        Ok(())
+    }
+    async fn ask(&self, _: &rag::rag::RagScope, _: &str, _: Option<&str>) -> Result<rag::rag::ChatAnswer, lib_http::HttpError> { unimplemented!() }
+    async fn search(&self, _: &rag::rag::RagScope, _: &str, _: i32, _: Option<&str>) -> Result<Vec<rag::rag::SearchHit>, lib_http::HttpError> { unimplemented!() }
+}
+impl Harness {
+    pub fn add_question(&self, item: i32, user: i32, space: i32) -> i32 {
+        self.questions.add(rag::db::question::Question { id: 0, qa_item_type_id: item, user_id: user, space_id: space, question: Some("q".into()), answer: Some("a".into()), vector_id: Some("vector-1".into()), status: "Verified".into(), create_at: "2026-01-01T00:00:00".into(), update_at: None })
+    }
 }
