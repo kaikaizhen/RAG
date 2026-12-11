@@ -24,14 +24,14 @@ pub fn validate_content(title: &str, content: &str) -> Result<String, ApiError> 
     Ok(title)
 }
 impl NoteService {
-    pub async fn create_draft(&self, space: &SpaceContext, note_id: i32, question: &str, answer: &str, item: Option<i32>) -> Result<(crate::notes::draft::Draft, bool), ApiError> {
+    pub async fn create_draft(&self, space: &SpaceContext, note_id: i32, question: &str, answer: &str, item: Option<i32>, source: &str) -> Result<(crate::notes::draft::Draft, bool), ApiError> {
         require(space, KNOWLEDGE_WRITE)?;
         let note = self.get(space, note_id).await?;
         let question = question.trim(); let answer = answer.trim();
         if question.is_empty() || answer.is_empty() { return Err(HttpError::new(StatusCode::BAD_REQUEST, "問題與答案都必填").into()); }
         if question.encode_utf16().count() > 500 || answer.encode_utf16().count() > 20_000 { return Err(HttpError::new(StatusCode::BAD_REQUEST, "問題或答案過長").into()); }
         if let Some(item) = item { if !self.qa.item_in_space(space.space_id, item).await? { return Err(HttpError::new(StatusCode::BAD_REQUEST, "查無此問題種類細項").into()); } }
-        let draft = crate::notes::draft::Draft { id: 0, space_id: space.space_id, user_id: space.user_id, question: question.into(), answer: answer.into(), qa_item_type_id: item, source: "web".into(), source_ref: Some(note.source_key.unwrap_or_else(|| format!("note:{}", note.id))), status: "Pending".into(), accepted_question_id: None, note_id: Some(note_id), version: new_version()?, create_at: self.timestamp(), reviewed_at: None, content_hash: content_hash(question, answer) };
+        let draft = crate::notes::draft::Draft { id: 0, space_id: space.space_id, user_id: space.user_id, question: question.into(), answer: answer.into(), qa_item_type_id: item, source: source.into(), source_ref: Some(note.source_key.unwrap_or_else(|| format!("note:{}", note.id))), status: "Pending".into(), accepted_question_id: None, note_id: Some(note_id), version: new_version()?, create_at: self.timestamp(), reviewed_at: None, content_hash: content_hash(question, answer) };
         self.notes.create_draft(draft).await
     }
     pub async fn list_drafts(&self, space: &SpaceContext, note_id: i32, status: &str) -> Result<Vec<crate::notes::draft::Draft>, ApiError> {

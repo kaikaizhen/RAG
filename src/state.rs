@@ -22,6 +22,7 @@ pub struct AppState {
     pub chat: Arc<crate::chat::ChatService>,
     pub notes: Arc<crate::notes::service::NoteService>,
     pub webhooks: Arc<crate::webhook::service::Service>,
+    pub api_tokens: Arc<crate::api_token::Service>,
     /// 建立空間的流量上限（每人每分鐘 `SpaceManagement:CreatePerMinute` 次，預設 5）。
     pub space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy,
     pub note_write_limit: lib_app::lib_ratelimit::RateLimitPolicy,

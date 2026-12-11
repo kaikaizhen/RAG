@@ -48,7 +48,7 @@ async fn connect() -> Option<(Db, tokio::sync::MutexGuard<'static, ()>)> {
     let guard = GATE.lock().await;
     let db = Db::connect(&DbOptions::from_connection_string(&cs).unwrap()).await.unwrap();
     // 先刪有外鍵的表，再重建
-    for t in ["WebhookDelivery", "Webhook", "KnowledgeDraft", "WorkspaceNoteRevision", "NoteLink", "NoteRelation", "NoteTagLink", "NoteTag", "WorkspaceNote", "NoteFolder", "ChatLog", "ChatHeader", "Questions", "QaItemType", "QaType", "AccountSpace", "Space", "UserCache"] {
+    for t in ["ApiToken", "WebhookDelivery", "Webhook", "KnowledgeDraft", "WorkspaceNoteRevision", "NoteLink", "NoteRelation", "NoteTagLink", "NoteTag", "WorkspaceNote", "NoteFolder", "ChatLog", "ChatHeader", "Questions", "QaItemType", "QaType", "AccountSpace", "Space", "UserCache"] {
         sqlx::query(&format!("DROP TABLE IF EXISTS `{t}`")).execute(db.pool()).await.unwrap();
     }
     run_script(&db, include_str!("schema/user_cache.sql")).await;
@@ -57,6 +57,7 @@ async fn connect() -> Option<(Db, tokio::sync::MutexGuard<'static, ()>)> {
     run_script(&db, include_str!("schema/chat.sql")).await;
     run_script(&db, include_str!("schema/notes.sql")).await;
     run_script(&db, include_str!("schema/webhooks.sql")).await;
+    run_script(&db, include_str!("schema/api_token.sql")).await;
     Some((db, guard))
 }
 
@@ -94,7 +95,7 @@ fn app(db: &Db, registration: bool) -> App {
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), spaces: Arc::new(MySqlSpaceRepository::new(db.clone())), qa: Arc::new(rag::db::qa::MySqlQaTypeRepository::new(db.clone())), questions: Arc::new(rag::db::question::MySqlQuestionRepository::new(db.clone())), chats: Arc::new(rag::db::chat::MySqlChatRepository::new(db.clone())), notes: Arc::new(rag::db::note::MySqlNoteRepository::new(db.clone())), webhooks: Arc::new(rag::webhook::repository::MySqlRepository::new(db.clone())), webhook_sender: Arc::new(rag::webhook::service::HttpSender), gateway: Arc::new(rag::rag::HttpRagGateway::new(Default::default()).unwrap()), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
+        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), spaces: Arc::new(MySqlSpaceRepository::new(db.clone())), qa: Arc::new(rag::db::qa::MySqlQaTypeRepository::new(db.clone())), questions: Arc::new(rag::db::question::MySqlQuestionRepository::new(db.clone())), chats: Arc::new(rag::db::chat::MySqlChatRepository::new(db.clone())), notes: Arc::new(rag::db::note::MySqlNoteRepository::new(db.clone())), webhooks: Arc::new(rag::webhook::repository::MySqlRepository::new(db.clone())), webhook_sender: Arc::new(rag::webhook::service::HttpSender), api_tokens: Arc::new(rag::api_token::repository::MySqlRepository::new(db.clone())), gateway: Arc::new(rag::rag::HttpRagGateway::new(Default::default()).unwrap()), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
     )
     .unwrap();
     let router = rag::routes(state)
@@ -669,4 +670,19 @@ async fn webhook_delivery_queue_and_secret_storage_against_real_mariadb() {
     let disabled=service.update(user,hook.id,"通知","https://example.com/hook",&["draft.created".into()],false).await.unwrap();assert!(!disabled.is_active);
     assert_eq!(repo.deliveries(hook.id).await.unwrap()[0].status,"Dead");
     service.delete(user,hook.id).await.unwrap();assert!(repo.deliveries(hook.id).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn api_token_hash_expiry_and_revocation_against_real_mariadb() {
+    use rag::api_token::{Service,repository::{MySqlRepository,Repository}};
+    let Some((db,_gate))=connect().await else{return};
+    let user=insert(&db,"token-test","pass",None).await;
+    let repo=Arc::new(MySqlRepository::new(db.clone()));
+    let service=Service{repo:repo.clone(),users:Arc::new(MySqlUserRepository::new(db.clone())),spaces:Arc::new(MySqlSpaceRepository::new(db.clone())),clock:Arc::new(||1_700_000_000)};
+    let (token,raw)=service.create(user,"app",&["note.read".into()],&[],Some(1)).await.unwrap();
+    let stored=repo.list(user).await.unwrap();assert_eq!(stored.len(),1);assert_ne!(stored[0].token_hash,raw);
+    assert_eq!(service.authenticate(&raw).await.unwrap().unwrap().user_id,user);
+    assert!(repo.authenticate(&stored[0].token_hash,"2024-01-01T00:00:00","2023-12-31T23:50:00").await.unwrap().is_none());
+    assert!(repo.revoke(user,token.id,"2023-11-14T22:15:00").await.unwrap());
+    assert!(service.authenticate(&raw).await.unwrap().is_none());
 }

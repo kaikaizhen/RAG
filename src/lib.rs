@@ -1,6 +1,7 @@
 //! RAG 後端：載入設定、組裝共用函式庫、掛上路由。
 
 pub mod api;
+pub mod api_token;
 pub mod auth;
 pub mod db;
 pub mod chat;
@@ -69,7 +70,8 @@ impl Default for RagOption {
 pub fn routes(state: AppState) -> Router {
     let space_create_limit = state.space_create_limit.clone();
     let note_write_limit = state.note_write_limit.clone();
-    Router::new().route("/health", get(|| async { Json(json!({ "status": "ok" })) })).merge(api::routes(space_create_limit, note_write_limit).with_state(state))
+    let api_tokens = state.api_tokens.clone();
+    Router::new().route("/health", get(|| async { Json(json!({ "status": "ok" })) })).merge(api::routes(space_create_limit, note_write_limit).with_state(state)).layer(axum::middleware::from_fn_with_state(api_tokens, api_token::identify))
 }
 
 /// 組出服務所需的外部相依（資料存取、寄信、時鐘）。正式環境由 [`build_app`] 依設定建立；測試可以換成假的。
@@ -81,6 +83,7 @@ pub struct Dependencies {
     pub chats: Arc<dyn ChatRepository>,
     pub notes: Arc<dyn NoteRepository>,
     pub webhooks: Arc<dyn webhook::repository::Repository>,
+    pub api_tokens: Arc<dyn api_token::repository::Repository>,
     pub webhook_sender: Arc<dyn webhook::service::Sender>,
     pub gateway: Arc<dyn RagGateway>,
     /// 沒有就是沒設定寄信，不開放註冊。
@@ -113,12 +116,13 @@ pub fn build_state(config: &Configuration, base_dir: &Path, deps: Dependencies) 
         },
     );
     let mut state = AppState {
-        users: deps.users,
+        users: deps.users.clone(),
         space_management: Arc::new(SpaceManagement::new(deps.spaces.clone())),
         qa_types: Arc::new(QaTypeService::new(deps.qa.clone(), deps.spaces.clone())),
         questions: Arc::new(QuestionService { questions: deps.questions.clone(), qa: deps.qa.clone(), gateway: deps.gateway.clone() }),
         knowledge_search: Arc::new(KnowledgeSearch { questions: deps.questions, spaces: deps.spaces.clone(), gateway: deps.gateway.clone(), options: search_options }),
         chat: Arc::new(chat::ChatService { chats: deps.chats, spaces: deps.spaces.clone(), gateway: deps.gateway }),
+        api_tokens: Arc::new(api_token::Service { repo: deps.api_tokens, users: deps.users.clone(), spaces: deps.spaces.clone(), clock: deps.clock.clone() }),
         webhooks: Arc::new(webhook::service::Service { repository: deps.webhooks, sender: deps.webhook_sender, protector: webhook::SecretProtector::new(jwt.signing_key.as_bytes()), clock: deps.clock.clone() }),
         notes: Arc::new(notes::service::NoteService { notes: deps.notes, qa: deps.qa, clock: deps.clock.clone() }),
         spaces: deps.spaces,
@@ -137,7 +141,7 @@ pub fn build_state(config: &Configuration, base_dir: &Path, deps: Dependencies) 
 
 /// 組裝整個應用程式。設定有誤（金鑰、CORS、註冊…）會回傳錯誤：啟動就失敗，而不是帶病運行。
 /// `base_dir` 是預設密鑰檔 `encryption_config.json` 所在的目錄。
-pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, users: Arc<dyn UserRepository>, spaces: Arc<dyn SpaceRepository>, qa: Arc<dyn QaTypeRepository>, questions: Arc<dyn QuestionRepository>, chats: Arc<dyn ChatRepository>, notes: Arc<dyn NoteRepository>, webhooks: Arc<dyn webhook::repository::Repository>) -> Result<App, Box<dyn std::error::Error>> {
+pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, users: Arc<dyn UserRepository>, spaces: Arc<dyn SpaceRepository>, qa: Arc<dyn QaTypeRepository>, questions: Arc<dyn QuestionRepository>, chats: Arc<dyn ChatRepository>, notes: Arc<dyn NoteRepository>, webhooks: Arc<dyn webhook::repository::Repository>, api_tokens: Arc<dyn api_token::repository::Repository>) -> Result<App, Box<dyn std::error::Error>> {
     let logging: LoggingOptions = config.bind("Library:Logging")?;
     let cors: CorsPolicyOptions = config.bind("Library:Cors")?;
     let exceptions: ExceptionHandlingOptions = config.bind("Library:ExceptionHandling")?;
@@ -145,7 +149,7 @@ pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, use
     let mail: MailOptions = config.bind("Library:Mail")?;
     let mailer: Option<Arc<dyn Mailer>> = if mail.host.trim().is_empty() { None } else { Some(Arc::new(MailService::new(mail)?)) };
     let gateway = Arc::new(HttpRagGateway::new(config.bind("RagOption")?)?);
-    let state = build_state(config, base_dir, Dependencies { users, spaces, qa, questions, chats, notes, webhooks, webhook_sender: Arc::new(webhook::service::HttpSender), gateway, mailer, clock: system_clock() })?;
+    let state = build_state(config, base_dir, Dependencies { users, spaces, qa, questions, chats, notes, webhooks, api_tokens, webhook_sender: Arc::new(webhook::service::HttpSender), gateway, mailer, clock: system_clock() })?;
     let dispatcher_enabled = config.get("Webhooks:DispatcherEnabled").map_or(true, |v| !v.eq_ignore_ascii_case("false"));
     if dispatcher_enabled {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
@@ -190,7 +194,7 @@ mod tests {
     fn build(json: &str) -> Result<App, Box<dyn std::error::Error>> {
         {
             let repo = Arc::new(InMemoryUserRepository::default());
-            build_app(&config(json), "Production", Path::new("."), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default()), Arc::new(crate::db::question::InMemoryQuestionRepository::default()), Arc::new(crate::db::chat::InMemoryChatRepository::default()), Arc::new(crate::db::note::InMemoryNoteRepository::default()), Arc::new(crate::webhook::repository::MemoryRepository::default()))
+            build_app(&config(json), "Production", Path::new("."), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default()), Arc::new(crate::db::question::InMemoryQuestionRepository::default()), Arc::new(crate::db::chat::InMemoryChatRepository::default()), Arc::new(crate::db::note::InMemoryNoteRepository::default()), Arc::new(crate::webhook::repository::MemoryRepository::default()), Arc::new(crate::api_token::repository::MemoryRepository::default()))
         }
     }
 
@@ -204,7 +208,7 @@ mod tests {
         };
         {
             let repo = Arc::new(InMemoryUserRepository::default());
-            assert!(build_app(&c, "Production", Path::new("."), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default()), Arc::new(crate::db::question::InMemoryQuestionRepository::default()), Arc::new(crate::db::chat::InMemoryChatRepository::default()), Arc::new(crate::db::note::InMemoryNoteRepository::default()), Arc::new(crate::webhook::repository::MemoryRepository::default())).is_ok());
+            assert!(build_app(&c, "Production", Path::new("."), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default()), Arc::new(crate::db::question::InMemoryQuestionRepository::default()), Arc::new(crate::db::chat::InMemoryChatRepository::default()), Arc::new(crate::db::note::InMemoryNoteRepository::default()), Arc::new(crate::webhook::repository::MemoryRepository::default()), Arc::new(crate::api_token::repository::MemoryRepository::default())).is_ok());
         }
         let rag: RagOption = c.bind("RagOption").unwrap();
         assert_eq!((rag.base_url.as_str(), rag.ask_url.as_str()), ("http://localhost:8007", "/ask"));
@@ -234,7 +238,7 @@ mod tests {
         let mut c = Configuration::new();
         c.add_json_str("{}").unwrap();
         let repo = Arc::new(InMemoryUserRepository::default());
-        assert!(build_app(&c, "Production", Path::new("/nonexistent"), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default()), Arc::new(crate::db::question::InMemoryQuestionRepository::default()), Arc::new(crate::db::chat::InMemoryChatRepository::default()), Arc::new(crate::db::note::InMemoryNoteRepository::default()), Arc::new(crate::webhook::repository::MemoryRepository::default())).is_err());
+        assert!(build_app(&c, "Production", Path::new("/nonexistent"), repo.clone(), repo, Arc::new(crate::db::qa::InMemoryQaTypeRepository::default()), Arc::new(crate::db::question::InMemoryQuestionRepository::default()), Arc::new(crate::db::chat::InMemoryChatRepository::default()), Arc::new(crate::db::note::InMemoryNoteRepository::default()), Arc::new(crate::webhook::repository::MemoryRepository::default()), Arc::new(crate::api_token::repository::MemoryRepository::default())).is_err());
     }
 
     #[test]

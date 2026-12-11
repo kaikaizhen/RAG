@@ -6,6 +6,8 @@ use axum::{
     Json, Router,
     extract::{Path, Request, State},
     middleware,
+    http::HeaderMap,
+    response::{IntoResponse, Response},
     routing::{get, post, put},
 };
 use lib_app::{
@@ -15,7 +17,7 @@ use lib_app::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    auth::{CurrentUser, parse_user_id},
+    auth::{CurrentUser, AuthRejection, parse_user_id},
     db::space::SpaceMembership,
     space::{SpaceExecution, roles::permissions_of},
     state::AppState,
@@ -61,6 +63,7 @@ fn vm(m: SpaceMembership) -> SpaceVm {
 pub fn create_limit(state: &AppState, per_minute: u32) -> Result<RateLimitPolicy, &'static str> {
     let tokens = state.tokens.clone();
     RateLimitPolicy::keyed(RateLimitOptions { permit_limit: per_minute, window: Duration::from_secs(60), partition: Partition::ClientIp }, move |req: &Request| {
+        if let Some(identity) = req.extensions().get::<crate::api_token::Identity>() { return format!("user:{}", identity.user_id); }
         req.headers()
             .get("authorization")
             .and_then(|v| v.to_str().ok())
@@ -79,10 +82,15 @@ pub fn routes(limit: RateLimitPolicy) -> Router<AppState> {
         .route("/current", get(current))
 }
 
-async fn list(CurrentUser(user_id): CurrentUser, State(state): State<AppState>) -> Result<Json<Vec<SpaceVm>>, ApiError> {
-    let memberships = state.spaces.active_memberships(user_id).await?;
-    // 角色不認得的成員資格不列出
-    Ok(Json(memberships.into_iter().filter(|m| permissions_of(&m.role).is_some()).map(vm).collect()))
+async fn list(user: Result<CurrentUser, AuthRejection>, State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Vec<SpaceVm>>, Response> {
+    let raw = headers.get("authorization").and_then(|h|h.to_str().ok()).and_then(|h|h.strip_prefix("Bearer "));
+    let token = if let Some(raw)=raw.filter(|v|v.starts_with("rag_pat_")) {
+        let token=state.api_tokens.authenticate(raw).await.map_err(IntoResponse::into_response)?.ok_or_else(||AuthRejection.into_response())?;
+        if !token.has("space.read") { return Err(ApiError::from(HttpError::new(StatusCode::FORBIDDEN,"Forbidden")).into_response()); } Some(token)
+    } else { None };
+    let user_id=if let Some(token)=&token {token.user_id} else {user.map_err(IntoResponse::into_response)?.0};
+    let memberships=state.spaces.active_memberships(user_id).await.map_err(|e|ApiError::from(e).into_response())?;
+    Ok(Json(memberships.into_iter().filter(|m|permissions_of(&m.role).is_some() && token.as_ref().is_none_or(|t|t.space_ids.is_empty()||t.space_ids.contains(&m.space_id))).map(vm).collect()))
 }
 
 async fn create(CurrentUser(user_id): CurrentUser, State(state): State<AppState>, ApiJson(req): ApiJson<SaveSpaceParam>) -> Result<Json<SpaceVm>, ApiError> {
@@ -95,7 +103,7 @@ async fn rename(CurrentUser(user_id): CurrentUser, State(state): State<AppState>
 }
 
 async fn current(ctx: SpaceExecution) -> Json<CurrentSpaceVm> {
-    let SpaceExecution { space, resource } = ctx;
+    let SpaceExecution { space, resource, .. } = ctx;
     // `BTreeSet` 已依字串排序（逐位元組比較）
     Json(CurrentSpaceVm {
         space_id: space.space_id,

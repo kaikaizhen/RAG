@@ -125,7 +125,7 @@ async fn list_types(State(s): State<AppState>, ctx: SpaceExecution) -> Result<Js
 }
 
 async fn readable_types(State(s): State<AppState>, ctx: SpaceExecution) -> Result<Json<Vec<ReadableTypeVm>>, ApiError> {
-    Ok(Json(s.qa_types.readable_types(&ctx.space, &HashSet::new()).await?.into_iter().map(readable_vm).collect()))
+    Ok(Json(s.qa_types.readable_types(&ctx.space, &ctx.token.as_ref().map(|t|t.space_ids.clone()).unwrap_or_else(HashSet::new)).await?.into_iter().map(readable_vm).collect()))
 }
 
 async fn add_type(State(s): State<AppState>, ctx: SpaceExecution, ApiJson(p): ApiJson<CreateTypeParam>) -> Result<Json<Value>, ApiError> {

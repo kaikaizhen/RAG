@@ -1,6 +1,7 @@
 //! HTTP 端點。路徑為 `/api/v1/<Controller>/<Action>`。
 
 pub mod auth;
+pub mod api_token;
 pub mod chat;
 pub mod auth_registration;
 pub mod qa_type;
@@ -23,6 +24,7 @@ pub fn routes(space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy, note_
         .nest("/api/v1/Question", question::routes())
         .nest("/api/v1/Knowledge", knowledge::routes())
         .nest("/api/v1/Chat", chat::routes())
+        .nest("/api/v1/ApiToken", api_token::routes())
         .nest("/api/v1/Webhook", webhook::routes())
         .nest("/api/v1/Note", note::routes(note_write_limit.clone()))
         .nest("/api/v1/NoteFolder", note_folder::routes(note_write_limit.clone()))
