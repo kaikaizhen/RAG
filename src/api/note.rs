@@ -39,6 +39,9 @@ async fn full(s: &AppState, n: &Note) -> Result<Value, ApiError> {
     let (references, backlinks) = s.notes.notes.links(n.space_id, n.id).await?;
     value["references"] = json!(references); value["backlinks"] = json!(backlinks); Ok(value)
 }
+fn can_see_pending(c: &SpaceExecution) -> bool { c.token.as_ref().is_none_or(|t| t.has("note.draft.read") || t.has("note.write")) }
+fn visible(c: &SpaceExecution, n: Note) -> Result<Note, ApiError> { if !can_see_pending(c) && n.revision == 0 { return Err(HttpError::new(StatusCode::NOT_FOUND, "查無此筆記").into()); } Ok(n) }
+fn hide_pending(c: &SpaceExecution, mut value: Value) -> Value { if !can_see_pending(c) { value["hasPending"] = json!(false); value["pendingUpdateAt"] = Value::Null; if value.get("pending").is_some() {value["pending"] = Value::Null;} } value }
 fn revision(n: &Note, r: &Revision, include_content: bool) -> Value {
     json!({"revision":r.revision,"title":r.title,"source":r.source,"kind":r.kind,"createAt":r.create_at,"contentLength":r.content.encode_utf16().count(),"isCurrent":r.revision == n.revision,"content":if include_content { Some(&r.content) } else { None }})
 }
@@ -77,22 +80,23 @@ async fn list(State(s): State<AppState>, c: SpaceExecution, RawQuery(query): Raw
     } else { parent.map(|id| std::collections::HashSet::from([id])) };
     let mut result = Vec::new();
     for n in s.notes.list(&c.space).await? {
+        if !can_see_pending(&c) && n.revision == 0 { continue; }
         if if unfiled { n.folder_id.is_some() } else { selected.as_ref().is_some_and(|set| !n.folder_id.is_some_and(|id| set.contains(&id))) } { continue; }
         let tags = s.notes.notes.note_tags(n.space_id, n.id).await?;
         if !wanted.iter().all(|w| tags.iter().any(|t| t.to_lowercase() == *w)) { continue; }
-        let mut item = summary(&n, &paths); item["tags"] = json!(tags); result.push(item);
+        let mut item = summary(&n, &paths); item["tags"] = json!(tags); result.push(hide_pending(&c, item));
     }
     Ok(Json(result))
 }
-async fn get_one(State(s): State<AppState>, c: SpaceExecution, Path(id): Path<i32>) -> Result<Json<Value>, ApiError> { Ok(Json(full(&s, &s.notes.get(&c.space, id).await?).await?)) }
-async fn by_source(State(s): State<AppState>, c: SpaceExecution, Query(q): Query<HashMap<String,String>>) -> Result<Json<Value>, ApiError> { Ok(Json(full(&s, &s.notes.by_source(&c.space, &param(&q, "key").unwrap_or_default()).await?).await?)) }
+async fn get_one(State(s): State<AppState>, c: SpaceExecution, Path(id): Path<i32>) -> Result<Json<Value>, ApiError> { Ok(Json(hide_pending(&c, full(&s, &visible(&c, s.notes.get(&c.space, id).await?)?).await?))) }
+async fn by_source(State(s): State<AppState>, c: SpaceExecution, Query(q): Query<HashMap<String,String>>) -> Result<Json<Value>, ApiError> { Ok(Json(hide_pending(&c, full(&s, &visible(&c, s.notes.by_source(&c.space, &param(&q, "key").unwrap_or_default()).await?)?).await?))) }
 async fn create(State(s): State<AppState>, c: SpaceExecution, ApiJson(p): ApiJson<Create>) -> Result<(StatusCode, Json<Value>), ApiError> {
     let (mut n, created) = s.notes.create(&c.space, &p.title, &p.content, p.source_key.as_deref()).await?;
     if created { if let Some(tags) = &p.tags { s.notes.notes.set_tags(c.space.space_id, n.id, tags, &s.notes.timestamp()).await?; } let folder = if p.folder_id.is_some() { p.folder_id } else { s.notes.ensure_path(&c.space, p.folder_path.as_deref()).await? }; if folder.is_some() { s.notes.notes.set_folder(c.space.space_id, n.id, folder).await?; n.folder_id = folder; } }
     Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(full(&s, &n).await?)))
 }
 async fn stage(State(s): State<AppState>, c: SpaceExecution, ApiJson(p): ApiJson<Stage>) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let (mut n, created, _) = s.notes.stage(&c.space, &p.source_key, &p.title, &p.content, "web", p.base_revision).await?;
+    let (mut n, created, _) = s.notes.stage(&c.space, &p.source_key, &p.title, &p.content, c.token.as_ref().map_or("web", |t|t.name.as_str()), p.base_revision).await?;
     if created { if let Some(tags) = &p.tags { s.notes.notes.set_tags(c.space.space_id, n.id, tags, &s.notes.timestamp()).await?; } let folder = s.notes.ensure_path(&c.space, p.folder_path.as_deref()).await?; if folder.is_some() { s.notes.notes.set_folder(c.space.space_id, n.id, folder).await?; n.folder_id = folder; } }
     Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(full(&s, &n).await?)))
 }
@@ -126,7 +130,7 @@ async fn discard_source(State(s): State<AppState>, c: SpaceExecution, Query(q): 
     let note = s.notes.change(&c.space, note.id, Change::Discard { automatic:true }).await?; Ok(Json(discard_view(&s, &note).await?))
 }
 async fn create_draft(State(s): State<AppState>, c: SpaceExecution, Path(id): Path<i32>, ApiJson(p): ApiJson<DraftInput>) -> Result<Json<crate::notes::draft::Draft>, ApiError> {
-    let (draft, created) = s.notes.create_draft(&c.space, id, &p.question, &p.answer, p.qa_item_type_id).await?;
+    let (draft, created) = s.notes.create_draft(&c.space, id, &p.question, &p.answer, p.qa_item_type_id, c.token.as_ref().map_or("web", |t|t.name.as_str())).await?;
     if created { s.webhooks.publish(c.space.user_id, c.space.space_id, "draft.created", json!({"draftID":draft.id,"status":draft.status,"source":draft.source,"sourceRef":draft.source_ref,"questionID":draft.accepted_question_id})).await; }
     Ok(Json(draft))
 }
@@ -153,11 +157,11 @@ async fn remove(State(s): State<AppState>, c: SpaceExecution, Path(id): Path<i32
     s.notes.change(&c.space, id, Change::Delete { version:param(&q, "version") }).await?; Ok(StatusCode::NO_CONTENT)
 }
 async fn revisions(State(s): State<AppState>, c: SpaceExecution, Path(id): Path<i32>) -> Result<Json<Vec<Value>>, ApiError> {
-    let n = s.notes.get(&c.space, id).await?;
+    let n = visible(&c, s.notes.get(&c.space, id).await?)?;
     Ok(Json(s.notes.revisions(&c.space, id).await?.iter().map(|r| revision(&n, r, false)).collect()))
 }
 async fn get_revision(State(s): State<AppState>, c: SpaceExecution, Path((id, rev)): Path<(i32,i32)>) -> Result<Json<Value>, ApiError> {
-    let n = s.notes.get(&c.space, id).await?;
+    let n = visible(&c, s.notes.get(&c.space, id).await?)?;
     let rows = s.notes.revisions(&c.space, id).await?;
     Ok(Json(revision(&n, rows.iter().find(|r| r.revision == rev).ok_or_else(no_revision)?, true)))
 }

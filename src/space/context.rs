@@ -53,6 +53,7 @@ pub struct ResourceScope {
 pub struct SpaceExecution {
     pub space: SpaceContext,
     pub resource: ResourceScope,
+    pub token: Option<crate::api_token::Identity>,
 }
 
 /// 沒有標頭 → `None`；恰好一個、純數字（不接受正負號與空白）、大於 0 → `Some`；其他（多個、空字串、非數字）→ 錯誤。
@@ -79,7 +80,15 @@ impl FromRequestParts<AppState> for SpaceExecution {
     type Rejection = SpaceRejection;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        let CurrentUser(user_id) = CurrentUser::from_request_parts(parts, state).await?;
+        let raw = parts.headers.get("authorization").and_then(|h|h.to_str().ok()).and_then(|h|h.strip_prefix("Bearer "));
+        let token = if let Some(raw)=raw.filter(|v|v.starts_with("rag_pat_")) {
+            let path=parts.extensions.get::<axum::extract::OriginalUri>().map(|u|u.0.path()).unwrap_or(parts.uri.path());
+            let required=crate::api_token::required_scope(parts.method.as_str(),path).ok_or(SpaceRejection::Unauthorized)?;
+            let token=if let Some(identity)=parts.extensions.get::<crate::api_token::Identity>() {identity.clone()} else { state.api_tokens.authenticate(raw).await.map_err(|_|SpaceRejection::Failed(StatusCode::INTERNAL_SERVER_ERROR,"Internal Server Error"))?.ok_or(SpaceRejection::Unauthorized)? };
+            if !token.has(required) { return Err(SpaceRejection::Failed(StatusCode::FORBIDDEN,"Forbidden")); }
+            Some(token)
+        } else { None };
+        let user_id = if let Some(token)=&token {token.user_id} else {CurrentUser::from_request_parts(parts,state).await?.0};
         let space_hint = parse_space_hint(&parts.headers).map_err(|()| SpaceRejection::Failed(StatusCode::BAD_REQUEST, "Invalid space selection"))?;
         let memberships = state.spaces.active_memberships(user_id).await.map_err(|e| {
             tracing::error!(error = %e, "讀取成員資格失敗");
@@ -89,10 +98,11 @@ impl FromRequestParts<AppState> for SpaceExecution {
             SpaceResolutionFailure::SelectionRequired => SpaceRejection::Failed(StatusCode::FORBIDDEN, "Space selection required"),
             _ => SpaceRejection::Failed(StatusCode::FORBIDDEN, "Forbidden space"),
         })?;
+        if token.as_ref().is_some_and(|t|!t.space_ids.is_empty()&&!t.space_ids.contains(&space.space_id)) { return Err(SpaceRejection::Failed(StatusCode::FORBIDDEN,"Forbidden space")); }
         if hint(&parts.headers, REPOSITORY_ID_HEADER).is_some() || hint(&parts.headers, PROJECT_ID_HEADER).is_some() {
             return Err(SpaceRejection::Failed(StatusCode::FORBIDDEN, "Forbidden resource scope"));
         }
-        Ok(SpaceExecution { space, resource: ResourceScope::default() })
+        Ok(SpaceExecution { space, resource: ResourceScope::default(), token })
     }
 }
 

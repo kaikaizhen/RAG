@@ -41,12 +41,12 @@ pub struct SearchResult {
 }
 pub struct KnowledgeSearch { pub questions: Arc<dyn QuestionRepository>, pub spaces: Arc<dyn SpaceRepository>, pub gateway: Arc<dyn RagGateway>, pub options: SearchOptions }
 impl KnowledgeSearch {
-    pub async fn search(&self, space: &SpaceContext, query: &str, kind: Option<&str>, requested_scope: Option<&str>) -> Result<SearchResult, ApiError> {
+    pub async fn search(&self, space: &SpaceContext, query: &str, kind: Option<&str>, requested_scope: Option<&str>, token_spaces: &HashSet<i32>) -> Result<SearchResult, ApiError> {
         if !space.has_permission(KNOWLEDGE_READ) { return Err(HttpError::new(StatusCode::FORBIDDEN, "Forbidden").into()); }
         if query.trim().is_empty() || query.encode_utf16().count() > 2000 { return Err(HttpError::new(StatusCode::BAD_REQUEST, "query must be 1-2000 characters").into()); }
         let selected = scope::validate(requested_scope)?;
         let memberships = self.spaces.active_memberships(space.user_id).await?;
-        let spaces = scope::resolve(space, &memberships, selected, &HashSet::new());
+        let spaces = scope::resolve(space, &memberships, selected, token_spaces);
         let ids: Vec<i32> = spaces.iter().map(|s| s.space_id).collect();
         let kind = type_filter::normalize(kind)?;
         let rag_scope = RagScope::for_search(space, &ids).expect("已解析的空間範圍有效");
