@@ -3,6 +3,7 @@
 pub mod api;
 pub mod auth;
 pub mod db;
+pub mod registration;
 pub mod state;
 
 use std::{path::Path, sync::Arc};
@@ -15,11 +16,16 @@ use lib_app::{
     lib_cors::CorsPolicyOptions,
     lib_http::ExceptionHandlingOptions,
     lib_logging::LoggingOptions,
+    lib_mail::{MailOptions, MailService},
     lib_password::PasswordHasher,
 };
 use serde_json::json;
 
-use crate::{db::user::UserRepository, state::AppState};
+use crate::{
+    db::user::UserRepository,
+    registration::{RegistrationOptions, RegistrationService, mailer::{Mailer, RegistrationMailer}, token::RegistrationTokens},
+    state::AppState,
+};
 
 /// RAG_Server（Python 向量服務）的位址設定，設定檔區段 `RagOption`。
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -50,21 +56,117 @@ pub fn routes(state: AppState) -> Router {
     Router::new().route("/health", get(|| async { Json(json!({ "status": "ok" })) })).merge(api::routes().with_state(state))
 }
 
-/// 組裝整個應用程式。設定有誤（金鑰、CORS…）會回傳錯誤：啟動就失敗，而不是帶病運行。
+/// 組出服務所需的外部相依（資料存取、寄信、時鐘）。正式環境由 [`build_app`] 依設定建立；測試可以換成假的。
+pub struct Dependencies {
+    pub users: Arc<dyn UserRepository>,
+    /// 沒有就是沒設定寄信，不開放註冊。
+    pub mailer: Option<Arc<dyn Mailer>>,
+    /// 以秒為單位的 Unix 時間（權杖與冷卻期共用）。
+    pub clock: Arc<dyn Fn() -> i64 + Send + Sync>,
+}
+
+pub fn system_clock() -> Arc<dyn Fn() -> i64 + Send + Sync> {
+    Arc::new(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default())
+}
+
+/// 讀設定、驗證，組出各端點共用的服務。設定有誤會回傳錯誤。
+pub fn build_state(config: &Configuration, base_dir: &Path, deps: Dependencies) -> Result<AppState, Box<dyn std::error::Error>> {
+    let jwt = auth::load_subject_options(config, base_dir)?;
+    let registration_options: RegistrationOptions = config.bind("Registration")?;
+    registration_options.validate(deps.mailer.is_some())?;
+    let hasher = Arc::new(PasswordHasher::default());
+    let registration = RegistrationService::new(
+        deps.users.clone(),
+        registration_options.clone(),
+        hasher.clone(),
+        RegistrationTokens::new(jwt.signing_key.as_bytes(), deps.clock.clone()),
+        RegistrationMailer::new(deps.mailer, registration_options),
+        {
+            let clock = deps.clock.clone();
+            Arc::new(move || (clock() * 1000) as u64)
+        },
+    );
+    Ok(AppState { users: deps.users, tokens: Arc::new(SubjectTokens::with_clock(jwt, deps.clock)?), hasher, registration: Arc::new(registration) })
+}
+
+/// 組裝整個應用程式。設定有誤（金鑰、CORS、註冊…）會回傳錯誤：啟動就失敗，而不是帶病運行。
 /// `base_dir` 是預設密鑰檔 `encryption_config.json` 所在的目錄。
 pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, users: Arc<dyn UserRepository>) -> Result<App, Box<dyn std::error::Error>> {
     let logging: LoggingOptions = config.bind("Library:Logging")?;
     let cors: CorsPolicyOptions = config.bind("Library:Cors")?;
     let exceptions: ExceptionHandlingOptions = config.bind("Library:ExceptionHandling")?;
-    let state = AppState {
-        users,
-        tokens: Arc::new(SubjectTokens::new(auth::load_subject_options(config, base_dir)?)?),
-        hasher: Arc::new(PasswordHasher::default()),
-    };
+    // 有設定 `Library:Mail:Host` 才建立寄信服務（建立時會驗證必填欄位）
+    let mail: MailOptions = config.bind("Library:Mail")?;
+    let mailer: Option<Arc<dyn Mailer>> = if mail.host.trim().is_empty() { None } else { Some(Arc::new(MailService::new(mail)?)) };
+    let state = build_state(config, base_dir, Dependencies { users, mailer, clock: system_clock() })?;
     Ok(App::builder()
         .development(lib_config::is_development(environment))
         .logging_with(logging)
         .exception_handling(exceptions)
         .cors(cors)
         .try_build(routes(state))?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::user::InMemoryUserRepository;
+
+    const KEY: &str = "0123456789abcdef0123456789abcdef-test-key";
+
+    fn config(json: &str) -> Configuration {
+        let mut c = Configuration::new();
+        c.set("Jwt:SigningKey", KEY);
+        c.add_json_str(json).unwrap();
+        c
+    }
+
+    fn build(json: &str) -> Result<App, Box<dyn std::error::Error>> {
+        build_app(&config(json), "Production", Path::new("."), Arc::new(InMemoryUserRepository::default()))
+    }
+
+    #[test]
+    fn the_shipped_appsettings_json_is_valid_and_builds_the_app() {
+        let c = {
+            let mut c = Configuration::new();
+            c.set("Jwt:SigningKey", KEY);
+            c.add_json_str(include_str!("../appsettings.json")).unwrap();
+            c
+        };
+        assert!(build_app(&c, "Production", Path::new("."), Arc::new(InMemoryUserRepository::default())).is_ok());
+        let rag: RagOption = c.bind("RagOption").unwrap();
+        assert_eq!((rag.base_url.as_str(), rag.ask_url.as_str()), ("http://localhost:8007", "/ask"));
+    }
+
+    #[test]
+    fn the_smtp_mail_service_is_built_from_configuration_when_a_host_is_set() {
+        let mail = r#""Library":{"Mail":{"Host":"smtp.example.com","Account":"bot@example.com","Password":"secret"}}"#;
+        assert!(build(&format!(r#"{{{mail},"Registration":{{"Enabled":true,"VerifyUrlBase":"https://web.test/verify"}}}}"#)).is_ok());
+        // 沒有寄信設定就不能開放註冊
+        let e = build(r#"{"Registration":{"Enabled":true,"VerifyUrlBase":"https://web.test/verify"}}"#).err().unwrap().to_string();
+        assert!(e.contains("寄信"), "{e}");
+        // 寄信設定不完整（缺密碼）：在啟動時就失敗
+        let e = build(r#"{"Library":{"Mail":{"Host":"smtp.example.com","Account":"bot@example.com"}}}"#).err().unwrap().to_string();
+        assert!(e.contains("Password"), "{e}");
+        // 沒有 Host 就當作沒設定寄信，不會因為其他欄位而失敗
+        assert!(build(r#"{"Library":{"Mail":{"Account":"x"}}}"#).is_ok());
+    }
+
+    #[test]
+    fn invalid_configuration_fails_at_startup() {
+        // 憑證 + 任意來源（沒列來源）是 CORS 規範禁止的組合
+        assert!(build(r#"{"Library":{"Cors":{"AllowCredentials":true}}}"#).is_err());
+        assert!(build(r#"{"Library":{"Logging":{"ConsoleFormat":"Yaml"}}}"#).is_err(), "無效的列舉值");
+        assert!(build(r#"{"Registration":{"TokenLifetimeHours":"abc"}}"#).is_err());
+        // 沒有簽章金鑰
+        let mut c = Configuration::new();
+        c.add_json_str("{}").unwrap();
+        assert!(build_app(&c, "Production", Path::new("/nonexistent"), Arc::new(InMemoryUserRepository::default())).is_err());
+    }
+
+    #[test]
+    fn rag_option_has_the_documented_defaults() {
+        let d = RagOption::default();
+        assert_eq!((d.to_vector_url.as_str(), d.search_url.as_str(), d.delete_url.as_str(), d.collection_url.as_str()), ("/questionsToVector", "/search", "/questions/", "/collections"));
+    }
 }

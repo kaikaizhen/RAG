@@ -7,6 +7,7 @@ edition = "2024"
 # 共用函式庫（https://github.com/kaikaizhen/library-rs）。本機同時修改兩邊時，見 README 的「同時開發 LibraryRs」
 lib-app = { git = "https://github.com/kaikaizhen/library-rs.git", branch = "develop" }
 async-trait = "0.1"
+base64 = "0.22"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
 serde = { version = "1", features = ["derive"] }
@@ -14,6 +15,8 @@ serde_json = "1"
 # FromRow 的衍生巨集展開時會引用 sqlx；版本與 library-rs 一致
 sqlx = { version = "0.8", default-features = false, features = ["mysql", "macros"] }
 thiserror = "2"
+# 只用來檢查電子信箱格式（Address 解析）
+lettre = { version = "0.11", default-features = false }
 tracing = "0.1"
 
 [dev-dependencies]
