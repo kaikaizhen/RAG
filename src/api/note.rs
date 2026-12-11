@@ -126,7 +126,9 @@ async fn discard_source(State(s): State<AppState>, c: SpaceExecution, Query(q): 
     let note = s.notes.change(&c.space, note.id, Change::Discard { automatic:true }).await?; Ok(Json(discard_view(&s, &note).await?))
 }
 async fn create_draft(State(s): State<AppState>, c: SpaceExecution, Path(id): Path<i32>, ApiJson(p): ApiJson<DraftInput>) -> Result<Json<crate::notes::draft::Draft>, ApiError> {
-    Ok(Json(s.notes.create_draft(&c.space, id, &p.question, &p.answer, p.qa_item_type_id).await?))
+    let (draft, created) = s.notes.create_draft(&c.space, id, &p.question, &p.answer, p.qa_item_type_id).await?;
+    if created { s.webhooks.publish(c.space.user_id, c.space.space_id, "draft.created", json!({"draftID":draft.id,"status":draft.status,"source":draft.source,"sourceRef":draft.source_ref,"questionID":draft.accepted_question_id})).await; }
+    Ok(Json(draft))
 }
 async fn list_drafts(State(s): State<AppState>, c: SpaceExecution, Path(id): Path<i32>, Query(q): Query<HashMap<String,String>>) -> Result<Json<Vec<crate::notes::draft::Draft>>, ApiError> {
     Ok(Json(s.notes.list_drafts(&c.space, id, &param(&q, "status").unwrap_or_else(|| "Pending".into())).await?))
