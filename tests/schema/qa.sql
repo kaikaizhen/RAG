@@ -1,5 +1,4 @@
 -- 測試用的 QaType、QaItemType、Questions 資料表（需要先有 UserCache 與 Space）。欄位、索引與外鍵與正式資料庫一致；
--- Questions 只列出刪除規則會用到的欄位與必填欄位。
 -- 只給本機用完即丟的測試資料庫使用，會先刪除同名資料表。
 DROP TABLE IF EXISTS `Questions`;
 DROP TABLE IF EXISTS `QaItemType`;
@@ -43,5 +42,6 @@ CREATE TABLE `Questions` (
   KEY `ix_questions_space_user` (`SpaceID`,`UserID`),
   CONSTRAINT `fk_questiontype` FOREIGN KEY (`QaItemTypeID`) REFERENCES `QaItemType` (`ID`),
   CONSTRAINT `fk_questionuser` FOREIGN KEY (`UserID`) REFERENCES `UserCache` (`ID`),
-  CONSTRAINT `fk_questions_space` FOREIGN KEY (`SpaceID`) REFERENCES `Space` (`ID`)
+  CONSTRAINT `fk_questions_space` FOREIGN KEY (`SpaceID`) REFERENCES `Space` (`ID`),
+  CONSTRAINT `ck_questions_status` CHECK (`Status` IN ('Verified','Stale','Inferred','Superseded'))
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;

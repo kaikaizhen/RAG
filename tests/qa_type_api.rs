@@ -183,7 +183,7 @@ async fn a_type_whose_items_are_used_by_questions_cannot_be_deleted() {
     let t = w.h.qa.add_type(w.s.default, "t", true);
     w.h.qa.add_item(t, "free", true);
     let used = w.h.qa.add_item(t, "used", true);
-    w.h.qa.mark_item_used(used);
+    w.h.add_question(used, 1, w.s.default);
     let r = w.call("DELETE", &format!("/api/v1/QaType/{t}"), w.s.default, None).await;
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert_eq!(detail_of(&r), "仍有問題使用此問題種類，無法刪除");
@@ -269,7 +269,7 @@ async fn deleting_an_item_used_by_a_question_is_a_409_and_an_unused_one_is_remov
     let t = w.h.qa.add_type(w.s.default, "t", true);
     let used = w.h.qa.add_item(t, "used", true);
     let free = w.h.qa.add_item(t, "free", true);
-    w.h.qa.mark_item_used(used);
+    w.h.add_question(used, 1, w.s.default);
     let r = w.call("DELETE", &format!("/api/v1/QaTypeItem/{used}"), w.s.default, None).await;
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert_eq!(detail_of(&r), "仍有問題使用此問題種類細項，無法刪除");

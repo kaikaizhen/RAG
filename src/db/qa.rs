@@ -1,6 +1,7 @@
 //! 問題種類（`QaType`，屬於某個空間）與種類底下的細項（`QaItemType`）。
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use super::question::InMemoryQuestionRepository;
 
 use async_trait::async_trait;
 use lib_app::lib_repo::{Db, RepoError};
@@ -60,6 +61,7 @@ pub trait QaTypeRepository: Send + Sync {
     async fn type_in_space(&self, space_id: i32, type_id: i32) -> Result<bool, RepoError>;
     /// 細項（不論啟用與否）是否屬於這個空間。
     async fn item_in_space(&self, space_id: i32, item_id: i32) -> Result<bool, RepoError>;
+    async fn item_type_id(&self, space_id: i32, item_id: i32) -> Result<Option<i32>, RepoError>;
     async fn create_item(&self, type_id: i32, names: Names) -> Result<(), RepoError>;
     /// 整列更新（含改所屬種類與啟用狀態）；細項不屬於這個空間回 `false`。呼叫端要先確認新的種類也在這個空間。
     async fn update_item(&self, space_id: i32, id: i32, type_id: i32, names: Names, is_active: bool) -> Result<bool, RepoError>;
@@ -160,6 +162,10 @@ impl QaTypeRepository for MySqlQaTypeRepository {
         Ok(found.is_some())
     }
 
+    async fn item_type_id(&self, space_id: i32, item_id: i32) -> Result<Option<i32>, RepoError> {
+        Ok(sqlx::query_scalar("SELECT i.`QaTypeID` FROM `QaItemType` i JOIN `QaType` t ON t.`ID` = i.`QaTypeID` WHERE i.`ID` = ? AND t.`SpaceID` = ?").bind(item_id).bind(space_id).fetch_optional(self.db.pool()).await?)
+    }
+
     async fn item_in_space(&self, space_id: i32, item_id: i32) -> Result<bool, RepoError> {
         let found: Option<i32> = sqlx::query_scalar("SELECT i.ID FROM QaItemType i JOIN QaType t ON t.ID = i.QaTypeID WHERE i.ID = ? AND t.SpaceID = ?").bind(item_id).bind(space_id).fetch_optional(self.db.pool()).await?;
         Ok(found.is_some())
@@ -208,11 +214,12 @@ impl QaTypeRepository for MySqlQaTypeRepository {
 pub struct InMemoryQaTypeRepository {
     types: Mutex<Vec<QaType>>,
     items: Mutex<Vec<QaItemType>>,
-    /// 有問題使用的細項編號（問題本身之後才會移植）。
-    used_items: Mutex<Vec<i32>>,
+    questions: Arc<InMemoryQuestionRepository>,
 }
 
 impl InMemoryQaTypeRepository {
+    pub fn with_questions(questions: Arc<InMemoryQuestionRepository>) -> Self { Self { questions, ..Default::default() } }
+
     /// 測試用：直接新增種類，回傳編號。
     pub fn add_type(&self, space_id: i32, name_zh: &str, is_active: bool) -> i32 {
         let mut t = self.types.lock().unwrap();
@@ -227,11 +234,6 @@ impl InMemoryQaTypeRepository {
         let id = i.iter().map(|x| x.id).max().unwrap_or(0) + 1;
         i.push(QaItemType { id, qa_type_id: type_id, name_zh: Some(name_zh.into()), name_en: None, name_other: None, is_active });
         id
-    }
-
-    /// 測試用：標記某個細項有問題在使用。
-    pub fn mark_item_used(&self, item_id: i32) {
-        self.used_items.lock().unwrap().push(item_id);
     }
 
     pub fn type_by_id(&self, id: i32) -> Option<QaType> {
@@ -287,8 +289,7 @@ impl QaTypeRepository for InMemoryQaTypeRepository {
             return Ok(DeleteOutcome::NotFound);
         }
         let mut items = self.items.lock().unwrap();
-        let used = self.used_items.lock().unwrap();
-        if items.iter().any(|i| i.qa_type_id == id && used.contains(&i.id)) {
+        if items.iter().any(|i| i.qa_type_id == id && self.questions.contains_item(i.id)) {
             return Ok(DeleteOutcome::InUse);
         }
         items.retain(|i| i.qa_type_id != id);
@@ -304,6 +305,11 @@ impl QaTypeRepository for InMemoryQaTypeRepository {
 
     async fn type_in_space(&self, space_id: i32, type_id: i32) -> Result<bool, RepoError> {
         Ok(self.types.lock().unwrap().iter().any(|t| t.id == type_id && t.space_id == space_id))
+    }
+
+    async fn item_type_id(&self, space_id: i32, item_id: i32) -> Result<Option<i32>, RepoError> {
+        let item = self.items.lock().unwrap().iter().find(|i| i.id == item_id).cloned();
+        Ok(item.filter(|i| self.item_space(i) == Some(space_id)).map(|i| i.qa_type_id))
     }
 
     async fn item_in_space(&self, space_id: i32, item_id: i32) -> Result<bool, RepoError> {
@@ -330,7 +336,7 @@ impl QaTypeRepository for InMemoryQaTypeRepository {
     async fn delete_item(&self, space_id: i32, id: i32) -> Result<DeleteOutcome, RepoError> {
         let item = self.items.lock().unwrap().iter().find(|i| i.id == id).cloned();
         let Some(item) = item.filter(|i| self.item_space(i) == Some(space_id)) else { return Ok(DeleteOutcome::NotFound) };
-        if self.used_items.lock().unwrap().contains(&item.id) {
+        if self.questions.contains_item(item.id) {
             return Ok(DeleteOutcome::InUse);
         }
         self.items.lock().unwrap().retain(|i| i.id != id);

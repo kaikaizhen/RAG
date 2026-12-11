@@ -15,7 +15,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let connection_string = config.connection_string("DefaultConnection").ok_or("未設定 ConnectionStrings:DefaultConnection")?;
     let db = Db::connect(&DbOptions::from_connection_string(connection_string)?).await?;
 
-    let app = rag::build_app(&config, &environment, std::path::Path::new("."), Arc::new(MySqlUserRepository::new(db.clone())), Arc::new(MySqlSpaceRepository::new(db.clone())), Arc::new(MySqlQaTypeRepository::new(db)))?;
+    let app = rag::build_app(&config, &environment, std::path::Path::new("."), Arc::new(MySqlUserRepository::new(db.clone())), Arc::new(MySqlSpaceRepository::new(db.clone())), Arc::new(MySqlQaTypeRepository::new(db.clone())), Arc::new(rag::db::question::MySqlQuestionRepository::new(db)))?;
     let bind = config.get("Urls").map(str::to_owned).or_else(|| env("BIND")).unwrap_or_else(|| "0.0.0.0:8006".into());
     app.serve(&bind).await?;
     Ok(())
