@@ -1,0 +1,13 @@
+[package]
+name = "rag"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# 共用函式庫放在隔壁的 LibraryRs 本地 repo；之後改成 git 或私有 registry 相依即可
+lib-app = { path = "../LibraryRs/crates/lib-app" }
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
