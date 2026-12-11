@@ -1172,6 +1172,7 @@ dependencies = [
  "lib-openapi",
  "lib-otel",
  "lib-otp",
+ "lib-password",
  "lib-repo",
  "lib-resilience",
  "lib-result",
@@ -1188,6 +1189,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "getrandom 0.3.4",
  "jsonwebtoken",
  "lib-config",
  "lib-http",
@@ -1247,6 +1249,7 @@ dependencies = [
 name = "lib-files"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.3.4",
  "lib-http",
  "mime_guess",
  "serde",
@@ -1285,6 +1288,7 @@ name = "lib-logging"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "getrandom 0.3.4",
  "serde",
  "serde_json",
  "time",
@@ -1347,12 +1351,25 @@ name = "lib-otp"
 version = "0.1.0"
 dependencies = [
  "base32",
+ "getrandom 0.3.4",
  "image",
  "qrcode",
  "serde",
  "sha2",
  "thiserror",
  "totp-rs",
+]
+
+[[package]]
+name = "lib-password"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "pbkdf2",
+ "serde",
+ "sha2",
+ "subtle",
 ]
 
 [[package]]
@@ -1769,6 +1786,16 @@ dependencies = [
  "redox_syscall 0.5.18",
  "smallvec",
  "windows-link",
+]
+
+[[package]]
+name = "pbkdf2"
+version = "0.12.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8ed6a7761f76e3b9f92dfb0a60a6a6477c61024b775147ff0973a02653abaf2"
+dependencies = [
+ "digest",
+ "hmac",
 ]
 
 [[package]]

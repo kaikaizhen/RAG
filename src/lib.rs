@@ -1,4 +1,4 @@
-//! RAG 後端（Rust 版）。對應 C# 的 `Program.cs`：載入設定、組裝共用函式庫、掛上路由。
+//! RAG 後端：載入設定、組裝共用函式庫、掛上路由。
 
 use axum::{Json, Router, routing::get};
 use lib_app::{
@@ -10,7 +10,7 @@ use lib_app::{
 };
 use serde_json::json;
 
-/// RAG_Server（Python）的位址設定，對應 C# 的 `RagOption`。
+/// RAG_Server（Python 向量服務）的位址設定，設定檔區段 `RagOption`。
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct RagOption {
@@ -94,7 +94,7 @@ mod tests {
     }
 
     #[test]
-    fn rag_option_has_the_same_defaults_as_csharp_appsettings() {
+    fn rag_option_has_the_documented_defaults() {
         let d = RagOption::default();
         assert_eq!((d.to_vector_url.as_str(), d.search_url.as_str(), d.delete_url.as_str(), d.collection_url.as_str()), ("/questionsToVector", "/search", "/questions/", "/collections"));
     }
