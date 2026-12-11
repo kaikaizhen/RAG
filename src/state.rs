@@ -3,12 +3,20 @@ use std::sync::Arc;
 use axum::extract::FromRef;
 use lib_app::{lib_auth::SubjectState, lib_password::PasswordHasher};
 
-use crate::{db::user::UserRepository, registration::RegistrationService};
+use crate::{
+    db::{space::SpaceRepository, user::UserRepository},
+    registration::RegistrationService,
+    space::SpaceManagement,
+};
 
 /// 各個端點共用的服務。
 #[derive(Clone)]
 pub struct AppState {
     pub users: Arc<dyn UserRepository>,
+    pub spaces: Arc<dyn SpaceRepository>,
+    pub space_management: Arc<SpaceManagement>,
+    /// 建立空間的流量上限（每人每分鐘 `SpaceManagement:CreatePerMinute` 次，預設 5）。
+    pub space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy,
     pub tokens: SubjectState,
     pub hasher: Arc<PasswordHasher>,
     pub registration: Arc<RegistrationService>,

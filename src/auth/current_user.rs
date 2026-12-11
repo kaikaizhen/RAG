@@ -1,13 +1,16 @@
 //! 目前登入的使用者：從 `Authorization: Bearer <access token>` 取得使用者 id。
 
 use axum::{
+    Json,
     extract::{FromRef, FromRequestParts},
-    http::request::Parts,
+    http::{HeaderValue, header::WWW_AUTHENTICATE, request::Parts},
+    response::{IntoResponse, Response},
 };
 use lib_app::{
     lib_auth::{Subject, SubjectState},
-    lib_http::{ApiError, HttpError, StatusCode},
+    lib_http::StatusCode,
 };
+use serde_json::json;
 
 /// 使用者 id 必須是純數字（不接受正負號、空白）且大於 0；其他一律視為無效。
 pub fn parse_user_id(subject: &str) -> Option<i32> {
@@ -17,8 +20,16 @@ pub fn parse_user_id(subject: &str) -> Option<i32> {
     subject.parse::<i32>().ok().filter(|id| *id > 0)
 }
 
-pub fn unauthorized() -> ApiError {
-    HttpError::new(StatusCode::UNAUTHORIZED, "Unauthorized").into()
+/// 需要登入的端點沒帶有效的存取權杖時的回應：`401`，內容 `{"error":"Unauthorized"}`，並附 `WWW-Authenticate: Bearer`。
+#[derive(Debug, Clone, Copy)]
+pub struct AuthRejection;
+
+impl IntoResponse for AuthRejection {
+    fn into_response(self) -> Response {
+        let mut res = (StatusCode::UNAUTHORIZED, Json(json!({ "error": "Unauthorized" }))).into_response();
+        res.headers_mut().insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        res
+    }
 }
 
 /// 通過驗證的使用者 id。缺少、無效、過期、不是存取權杖、使用者 id 不是正整數，一律 401。
@@ -30,11 +41,11 @@ where
     St: Send + Sync,
     SubjectState: FromRef<St>,
 {
-    type Rejection = ApiError;
+    type Rejection = AuthRejection;
 
     async fn from_request_parts(parts: &mut Parts, state: &St) -> Result<Self, Self::Rejection> {
-        let Subject(subject) = Subject::from_request_parts(parts, state).await?;
-        parse_user_id(&subject).map(CurrentUser).ok_or_else(unauthorized)
+        let Subject(subject) = Subject::from_request_parts(parts, state).await.map_err(|_| AuthRejection)?;
+        parse_user_id(&subject).map(CurrentUser).ok_or(AuthRejection)
     }
 }
 

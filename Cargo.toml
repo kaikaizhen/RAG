@@ -8,6 +8,7 @@ edition = "2024"
 lib-app = { git = "https://github.com/kaikaizhen/library-rs.git", branch = "develop" }
 async-trait = "0.1"
 base64 = "0.22"
+getrandom = "0.3"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
 serde = { version = "1", features = ["derive"] }

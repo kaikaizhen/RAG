@@ -114,7 +114,7 @@ pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        rag::Dependencies { users: repo.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
+        rag::Dependencies { users: repo.clone(), spaces: repo.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
     )
     .unwrap();
     let tokens = state.tokens.clone();
@@ -136,6 +136,60 @@ pub fn registration_harness() -> Harness {
     harness_full(now_secs(), seed(), Some(json!({ "Enabled": true, "VerifyUrlBase": "https://web.test/verify-email", "ResendCooldownSeconds": 60 })), true)
 }
 
+/// 一組空間資料：預設空間（A、B 都是成員、預設），加上 A 才有的各種「不能用」的空間。
+pub struct Spaces {
+    pub default: i32,
+    pub second: i32,
+    pub not_member: i32,
+    pub inactive_space: i32,
+    pub inactive_membership: i32,
+    pub unknown_role: i32,
+}
+
+impl Harness {
+    pub fn seed_spaces(&self) -> Spaces {
+        let r = &self.users;
+        let default = r.add_space("default", "預設空間", true);
+        r.add_membership(1, default, "member", true, true);
+        r.add_membership(2, default, "member", true, true);
+        let second = r.add_space("second", "第二個空間", true);
+        r.add_membership(1, second, "owner", true, false);
+        let not_member = r.add_space("others", "別人的空間", true);
+        r.add_membership(2, not_member, "owner", true, false);
+        let inactive_space = r.add_space("inactive-space", "停用的空間", false);
+        r.add_membership(1, inactive_space, "member", true, false);
+        let inactive_membership = r.add_space("inactive-member", "成員資格停用", true);
+        r.add_membership(1, inactive_membership, "member", false, false);
+        let unknown_role = r.add_space("unknown-role", "未知角色", true);
+        r.add_membership(1, unknown_role, "admin", true, false);
+        Spaces { default, second, not_member, inactive_space, inactive_membership, unknown_role }
+    }
+
+    /// 登入使用者的存取權杖。
+    pub fn token_for(&self, user_id: i32) -> String {
+        self.tokens.issue(&user_id.to_string()).unwrap().0
+    }
+
+    /// 帶權杖與額外標頭的請求。`body` 有值就當 JSON 送。
+    pub async fn call(&self, method: &str, path: &str, token: Option<&str>, headers: &[(&str, &str)], body: Option<Value>) -> Response {
+        let mut r = Request::builder().method(method).uri(path);
+        if let Some(t) = token {
+            r = r.header("authorization", format!("Bearer {t}"));
+        }
+        for (k, v) in headers {
+            r = r.header(*k, *v);
+        }
+        let body = match body {
+            Some(b) => {
+                r = r.header("content-type", "application/json");
+                Body::from(b.to_string())
+            }
+            None => Body::empty(),
+        };
+        self.send(r.body(body).unwrap()).await
+    }
+}
+
 pub fn now_secs() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
 }
@@ -146,6 +200,7 @@ pub fn harness() -> Harness {
 
 pub struct Response {
     pub status: StatusCode,
+    pub headers: axum::http::HeaderMap,
     pub content_type: Option<String>,
     pub body: String,
 }
@@ -165,9 +220,10 @@ impl Harness {
     pub async fn send(&self, req: Request<Body>) -> Response {
         let res = self.app.clone().oneshot(req).await.unwrap();
         let status = res.status();
+        let headers = res.headers().clone();
         let content_type = res.headers().get("content-type").map(|v| v.to_str().unwrap().to_owned());
         let body = String::from_utf8(axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
-        Response { status, content_type, body }
+        Response { status, headers, content_type, body }
     }
 
     pub async fn post(&self, path: &str, body: Value) -> Response {

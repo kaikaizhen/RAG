@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::Mutex};
 use async_trait::async_trait;
 use lib_app::lib_repo::{Db, Entity, Filter, FromRow, Query, Repo, RepoError, Value};
 
-use super::space::{AccountSpace, Space, roles, truncate_utf16};
+use super::space::{AccountSpace, CreateSpaceOutcome, RenameOutcome, Space, SpaceMembership, SpaceRepository, random_space_key, roles, truncate_utf16};
 
 #[derive(Debug, Clone, PartialEq, FromRow)]
 pub struct UserCache {
@@ -166,6 +166,39 @@ impl InMemoryUserRepository {
         Self { users: Mutex::new(users.into_iter().map(|u| (u.id, u)).collect()), ..Default::default() }
     }
 
+    /// 測試用：直接新增空間，回傳編號。
+    pub fn add_space(&self, key: &str, name: &str, is_active: bool) -> i32 {
+        let mut spaces = self.spaces.lock().unwrap();
+        let id = spaces.iter().map(|s| s.id).max().unwrap_or(0) + 1;
+        spaces.push(Space { id, key: key.into(), name: name.into(), is_active });
+        id
+    }
+
+    /// 測試用：直接新增成員資格。
+    pub fn add_membership(&self, user_id: i32, space_id: i32, role: &str, is_active: bool, is_default: bool) {
+        let mut m = self.memberships.lock().unwrap();
+        let id = m.iter().map(|x| x.id).max().unwrap_or(0) + 1;
+        m.push(AccountSpace { id, user_id, space_id, role: role.into(), is_active, is_default });
+    }
+
+    pub fn space(&self, id: i32) -> Option<Space> {
+        self.spaces.lock().unwrap().iter().find(|s| s.id == id).cloned()
+    }
+
+    fn view(&self, user_id: i32, only_space: Option<i32>) -> Vec<SpaceMembership> {
+        let spaces = self.spaces.lock().unwrap();
+        let mut out: Vec<SpaceMembership> = self
+            .memberships
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|m| m.user_id == user_id && m.is_active && only_space.is_none_or(|id| id == m.space_id))
+            .filter_map(|m| spaces.iter().find(|s| s.id == m.space_id && s.is_active).map(|s| SpaceMembership { space_id: s.id, space_key: s.key.clone(), space_name: s.name.clone(), role: m.role.clone(), is_default: m.is_default }))
+            .collect();
+        out.sort_by_key(|m| m.space_id);
+        out
+    }
+
     pub fn count_by_account(&self, account: &str) -> usize {
         self.users.lock().unwrap().values().filter(|u| u.account.eq_ignore_ascii_case(account)).count()
     }
@@ -233,5 +266,39 @@ impl UserRepository for InMemoryUserRepository {
             }
             None => Err(RepoError::NotFound),
         }
+    }
+}
+
+#[async_trait]
+impl SpaceRepository for InMemoryUserRepository {
+    async fn active_memberships(&self, user_id: i32) -> Result<Vec<SpaceMembership>, RepoError> {
+        Ok(self.view(user_id, None))
+    }
+
+    async fn create_owned_space(&self, user_id: i32, name: &str, max_owned: usize) -> Result<CreateSpaceOutcome, RepoError> {
+        // 與資料庫版本一樣：檢查上限與建立在同一個臨界區內，並行請求繞不過上限
+        let mut spaces = self.spaces.lock().unwrap();
+        let mut memberships = self.memberships.lock().unwrap();
+        let owned = memberships.iter().filter(|m| m.user_id == user_id && m.role == roles::OWNER && m.is_active && spaces.iter().any(|s| s.id == m.space_id && s.is_active)).count();
+        if owned >= max_owned {
+            return Ok(CreateSpaceOutcome::LimitReached);
+        }
+        let space_id = spaces.iter().map(|s| s.id).max().unwrap_or(0) + 1;
+        let key = random_space_key();
+        spaces.push(Space { id: space_id, key: key.clone(), name: name.into(), is_active: true });
+        let mid = memberships.iter().map(|m| m.id).max().unwrap_or(0) + 1;
+        memberships.push(AccountSpace { id: mid, user_id, space_id, role: roles::OWNER.into(), is_active: true, is_default: false });
+        Ok(CreateSpaceOutcome::Created(SpaceMembership { space_id, space_key: key, space_name: name.into(), role: roles::OWNER.into(), is_default: false }))
+    }
+
+    async fn rename_space(&self, user_id: i32, space_id: i32, name: &str) -> Result<RenameOutcome, RepoError> {
+        let Some(m) = self.view(user_id, Some(space_id)).into_iter().next() else { return Ok(RenameOutcome::NotFound) };
+        if m.role != roles::OWNER {
+            return Ok(RenameOutcome::NotOwner);
+        }
+        if let Some(s) = self.spaces.lock().unwrap().iter_mut().find(|s| s.id == space_id) {
+            s.name = name.into();
+        }
+        Ok(RenameOutcome::Renamed(SpaceMembership { space_name: name.into(), ..m }))
     }
 }
