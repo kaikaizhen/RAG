@@ -19,6 +19,7 @@ pub struct AppState {
     pub qa_types: Arc<QaTypeService>,
     pub questions: Arc<QuestionService>,
     pub knowledge_search: Arc<KnowledgeSearch>,
+    pub chat: Arc<crate::chat::ChatService>,
     /// 建立空間的流量上限（每人每分鐘 `SpaceManagement:CreatePerMinute` 次，預設 5）。
     pub space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy,
     pub tokens: SubjectState,

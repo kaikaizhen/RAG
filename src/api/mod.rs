@@ -1,6 +1,7 @@
 //! HTTP 端點。路徑為 `/api/v1/<Controller>/<Action>`。
 
 pub mod auth;
+pub mod chat;
 pub mod auth_registration;
 pub mod qa_type;
 pub mod knowledge;
@@ -17,4 +18,5 @@ pub fn routes(space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy) -> Ro
         .nest("/api/v1/QaTypeItem", qa_type::item_routes())
         .nest("/api/v1/Question", question::routes())
         .nest("/api/v1/Knowledge", knowledge::routes())
+        .nest("/api/v1/Chat", chat::routes())
 }

@@ -48,12 +48,13 @@ async fn connect() -> Option<(Db, tokio::sync::MutexGuard<'static, ()>)> {
     let guard = GATE.lock().await;
     let db = Db::connect(&DbOptions::from_connection_string(&cs).unwrap()).await.unwrap();
     // 先刪有外鍵的表，再重建
-    for t in ["Questions", "QaItemType", "QaType", "AccountSpace", "Space", "UserCache"] {
+    for t in ["ChatLog", "ChatHeader", "Questions", "QaItemType", "QaType", "AccountSpace", "Space", "UserCache"] {
         sqlx::query(&format!("DROP TABLE IF EXISTS `{t}`")).execute(db.pool()).await.unwrap();
     }
     run_script(&db, include_str!("schema/user_cache.sql")).await;
     run_script(&db, include_str!("schema/space.sql")).await;
     run_script(&db, include_str!("schema/qa.sql")).await;
+    run_script(&db, include_str!("schema/chat.sql")).await;
     Some((db, guard))
 }
 
@@ -91,7 +92,7 @@ fn app(db: &Db, registration: bool) -> App {
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), spaces: Arc::new(MySqlSpaceRepository::new(db.clone())), qa: Arc::new(rag::db::qa::MySqlQaTypeRepository::new(db.clone())), questions: Arc::new(rag::db::question::MySqlQuestionRepository::new(db.clone())), gateway: Arc::new(rag::rag::HttpRagGateway::new(Default::default()).unwrap()), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
+        Dependencies { users: Arc::new(MySqlUserRepository::new(db.clone())), spaces: Arc::new(MySqlSpaceRepository::new(db.clone())), qa: Arc::new(rag::db::qa::MySqlQaTypeRepository::new(db.clone())), questions: Arc::new(rag::db::question::MySqlQuestionRepository::new(db.clone())), chats: Arc::new(rag::db::chat::MySqlChatRepository::new(db.clone())), gateway: Arc::new(rag::rag::HttpRagGateway::new(Default::default()).unwrap()), mailer: registration.then(|| mail.clone() as Arc<dyn Mailer>), clock: rag::system_clock() },
     )
     .unwrap();
     let router = rag::routes(state)
@@ -463,4 +464,25 @@ async fn question_creation_compensates_vector_when_database_update_fails() {
     assert!(service.create(&context, input).await.is_err());
     assert_eq!(gateway.deletes.lock().unwrap().as_slice(), ["vector-1"]);
     assert_eq!(count(&db, "Questions").await, 0);
+}
+
+#[tokio::test]
+async fn chat_repository_isolates_spaces_and_removes_logs_transactionally() {
+    use rag::db::chat::{ChatRepository, MySqlChatRepository};
+    let Some((db, _gate)) = connect().await else { return };
+    let user = insert(&db, "chat-user", "pass", None).await;
+    let other = insert(&db, "chat-other", "pass", None).await;
+    let space = sqlx::query("INSERT INTO Space (`Key`, Name, IsActive) VALUES ('chat-space', 'chat', 1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let repo = MySqlChatRepository::new(db.clone());
+    let id = repo.append(None, user, space, &"標".repeat(55), "問題", "答案").await.unwrap();
+    assert_eq!(repo.get(id, user, space).await.unwrap().unwrap().name.chars().count(), 50);
+    assert!(repo.get(id, other, space).await.unwrap().is_none());
+    assert!(repo.append(Some(id), other, space, "x", "q", "a").await.is_err());
+    repo.append(Some(id), user, space, "x", "追問", "回答").await.unwrap();
+    assert_eq!(repo.logs(id, user, space).await.unwrap().len(), 2);
+    assert!(repo.logs(id, other, space).await.unwrap().is_empty());
+    assert!(!repo.delete(id, other, space).await.unwrap());
+    assert!(repo.delete(id, user, space).await.unwrap());
+    assert_eq!(count(&db, "ChatLog").await, 0);
+    assert_eq!(count(&db, "ChatHeader").await, 0);
 }
