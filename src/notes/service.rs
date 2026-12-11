@@ -24,7 +24,7 @@ pub fn validate_content(title: &str, content: &str) -> Result<String, ApiError> 
     Ok(title)
 }
 impl NoteService {
-    pub async fn create_draft(&self, space: &SpaceContext, note_id: i32, question: &str, answer: &str, item: Option<i32>) -> Result<crate::notes::draft::Draft, ApiError> {
+    pub async fn create_draft(&self, space: &SpaceContext, note_id: i32, question: &str, answer: &str, item: Option<i32>) -> Result<(crate::notes::draft::Draft, bool), ApiError> {
         require(space, KNOWLEDGE_WRITE)?;
         let note = self.get(space, note_id).await?;
         let question = question.trim(); let answer = answer.trim();

@@ -10,6 +10,7 @@ pub mod note_folder;
 pub mod note_tag;
 pub mod question;
 pub mod space;
+pub mod webhook;
 
 use axum::Router;
 
@@ -22,6 +23,7 @@ pub fn routes(space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy, note_
         .nest("/api/v1/Question", question::routes())
         .nest("/api/v1/Knowledge", knowledge::routes())
         .nest("/api/v1/Chat", chat::routes())
+        .nest("/api/v1/Webhook", webhook::routes())
         .nest("/api/v1/Note", note::routes(note_write_limit.clone()))
         .nest("/api/v1/NoteFolder", note_folder::routes(note_write_limit.clone()))
         .nest("/api/v1/NoteTag", note_tag::routes(note_write_limit))

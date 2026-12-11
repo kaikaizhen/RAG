@@ -101,6 +101,7 @@ pub struct Harness {
     pub qa: Arc<InMemoryQaTypeRepository>,
     pub questions: Arc<rag::db::question::InMemoryQuestionRepository>,
     pub gateway: Arc<FakeGateway>,
+    pub webhooks: Arc<rag::webhook::service::Service>,
     pub tokens: SubjectState,
     pub clock: Arc<AtomicI64>,
     pub mail: Arc<FakeMailer>,
@@ -123,17 +124,18 @@ pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>
     let state = rag::build_state(
         &config,
         std::path::Path::new("."),
-        rag::Dependencies { users: repo.clone(), spaces: repo.clone(), qa: qa.clone(), questions: questions.clone(), chats: Arc::new(rag::db::chat::InMemoryChatRepository::default()), notes: Arc::new(rag::db::note::InMemoryNoteRepository::default()), gateway: gateway.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
+        rag::Dependencies { users: repo.clone(), spaces: repo.clone(), qa: qa.clone(), questions: questions.clone(), chats: Arc::new(rag::db::chat::InMemoryChatRepository::default()), notes: Arc::new(rag::db::note::InMemoryNoteRepository::default()), webhooks: std::sync::Arc::new(rag::webhook::repository::MemoryRepository::default()), webhook_sender: std::sync::Arc::new(rag::webhook::service::HttpSender), gateway: gateway.clone(), mailer: with_mailer.then(|| mail.clone() as Arc<dyn Mailer>), clock: Arc::new(move || c.load(Ordering::SeqCst)) },
     )
     .unwrap();
     let tokens = state.tokens.clone();
+    let webhooks = state.webhooks.clone();
     // 受保護端點的代表：任何 `CurrentUser` 檢查都一樣，所以用一個最小的路由測試
     let protected = Router::new().route("/api/v1/Test/Me", get(|CurrentUser(id): CurrentUser| async move { id.to_string() })).with_state(state.clone());
     let app = rag::routes(state)
         .merge(protected)
         .layer(lib_http::catch_panic_layer())
         .layer(axum::middleware::from_fn_with_state(Arc::new(ExceptionHandlingOptions::default()), lib_http::exception_handling));
-    Harness { app, users: repo, qa, questions, gateway, tokens, clock, mail }
+    Harness { app, users: repo, qa, questions, gateway, webhooks, tokens, clock, mail }
 }
 
 pub fn harness_at(now: i64, users: Vec<UserCache>) -> Harness {

@@ -17,7 +17,7 @@ pub enum Change {
 pub struct Changed { pub note: Note, pub removed: bool, pub staged: Option<StageOutcome> }
 #[async_trait]
 pub trait NoteRepository: Send + Sync {
-    async fn create_draft(&self, draft: Draft) -> Result<Draft, ApiError>;
+    async fn create_draft(&self, draft: Draft) -> Result<(Draft, bool), ApiError>;
     async fn list_drafts(&self, space_id: i32, user_id: i32, note_id: i32, status: &str) -> Result<Vec<Draft>, ApiError>;
     async fn tags(&self, space_id: i32) -> Result<Vec<Tag>, ApiError>;
     async fn note_tags(&self, space_id: i32, id: i32) -> Result<Vec<String>, ApiError>;
@@ -74,18 +74,18 @@ async fn add_revision(tx: &mut sqlx::Transaction<'_, sqlx::MySql>, note: &Note, 
 }
 #[async_trait]
 impl NoteRepository for MySqlNoteRepository {
-    async fn create_draft(&self, mut draft: Draft) -> Result<Draft, ApiError> {
+    async fn create_draft(&self, mut draft: Draft) -> Result<(Draft, bool), ApiError> {
         let mut tx = self.db.pool().begin().await.map_err(db_error)?;
         sqlx::query("SELECT `ID` FROM `Space` WHERE `ID`=? FOR UPDATE").bind(draft.space_id).fetch_optional(&mut *tx).await.map_err(db_error)?;
         let found: Option<i32> = sqlx::query_scalar("SELECT `ID` FROM `WorkspaceNote` WHERE `SpaceID`=? AND `ID`=? FOR UPDATE").bind(draft.space_id).bind(draft.note_id).fetch_optional(&mut *tx).await.map_err(db_error)?;
         if found.is_none() { return Err(missing()); }
         let query = format!("{DRAFT_SELECT} WHERE `SpaceID`=? AND `UserID`=? AND `ContentHash`=? AND `Status`='Pending' LIMIT 1");
         let existing = sqlx::query_as::<_, Draft>(&query).bind(draft.space_id).bind(draft.user_id).bind(&draft.content_hash).fetch_optional(&mut *tx).await.map_err(db_error)?;
-        if let Some(existing) = existing { return Ok(existing); }
+        if let Some(existing) = existing { return Ok((existing, false)); }
         let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM `KnowledgeDraft` WHERE `SpaceID`=? AND `UserID`=? AND `Status`='Pending'").bind(draft.space_id).bind(draft.user_id).fetch_one(&mut *tx).await.map_err(db_error)?;
         if count >= 200 { return Err(HttpError::new(StatusCode::TOO_MANY_REQUESTS,"暫存區已有 200 筆待審，請先審查或拒絕一些再送").into()); }
         draft.id = sqlx::query("INSERT INTO `KnowledgeDraft` (`SpaceID`,`UserID`,`Question`,`Answer`,`QaItemTypeID`,`Source`,`SourceRef`,`ContentHash`,`Status`,`NoteID`,`CreateAt`,`Version`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").bind(draft.space_id).bind(draft.user_id).bind(&draft.question).bind(&draft.answer).bind(draft.qa_item_type_id).bind(&draft.source).bind(&draft.source_ref).bind(&draft.content_hash).bind(&draft.status).bind(draft.note_id).bind(draft.create_at.replace('T', " ")).bind(&draft.version).execute(&mut *tx).await.map_err(db_error)?.last_insert_id() as i32;
-        tx.commit().await.map_err(db_error)?; Ok(draft)
+        tx.commit().await.map_err(db_error)?; Ok((draft, true))
     }
     async fn list_drafts(&self, space_id: i32, user_id: i32, note_id: i32, status: &str) -> Result<Vec<Draft>, ApiError> {
         Ok(sqlx::query_as::<_, Draft>(&format!("{DRAFT_SELECT} WHERE `SpaceID`=? AND `UserID`=? AND `NoteID`=? AND `Status`=? ORDER BY `CreateAt` DESC, `ID` DESC LIMIT 200")).bind(space_id).bind(user_id).bind(note_id).bind(status).fetch_all(self.db.pool()).await.map_err(db_error)?)
@@ -309,12 +309,12 @@ pub struct InMemoryNoteRepository { rows: std::sync::Mutex<Vec<(Note, Vec<Revisi
 struct MemoryMetadata { tags: Vec<(i32, Tag)>, tag_links: std::collections::HashSet<(i32, i32)>, relations: std::collections::HashSet<(i32, i32)>, links: std::collections::HashSet<(i32, i32)> }
 #[async_trait]
 impl NoteRepository for InMemoryNoteRepository {
-    async fn create_draft(&self, mut draft: Draft) -> Result<Draft, ApiError> {
+    async fn create_draft(&self, mut draft: Draft) -> Result<(Draft, bool), ApiError> {
         let rows = self.rows.lock().unwrap(); if !rows.iter().any(|(n,_)| n.space_id == draft.space_id && Some(n.id) == draft.note_id) { return Err(missing()); }
         let mut drafts = self.drafts.lock().unwrap();
-        if let Some(existing) = drafts.iter().find(|d| d.space_id == draft.space_id && d.user_id == draft.user_id && d.content_hash == draft.content_hash && d.status == "Pending") { return Ok(existing.clone()); }
+        if let Some(existing) = drafts.iter().find(|d| d.space_id == draft.space_id && d.user_id == draft.user_id && d.content_hash == draft.content_hash && d.status == "Pending") { return Ok((existing.clone(), false)); }
         if drafts.iter().filter(|d| d.space_id == draft.space_id && d.user_id == draft.user_id && d.status == "Pending").count() >= 200 { return Err(HttpError::new(StatusCode::TOO_MANY_REQUESTS,"暫存區已有 200 筆待審，請先審查或拒絕一些再送").into()); }
-        draft.id = self.next_draft.fetch_add(1,std::sync::atomic::Ordering::SeqCst)+1; drafts.push(draft.clone()); Ok(draft)
+        draft.id = self.next_draft.fetch_add(1,std::sync::atomic::Ordering::SeqCst)+1; drafts.push(draft.clone()); Ok((draft, true))
     }
     async fn list_drafts(&self, space_id: i32, user_id: i32, note_id: i32, status: &str) -> Result<Vec<Draft>, ApiError> {
         let mut out: Vec<_> = self.drafts.lock().unwrap().iter().filter(|d| d.space_id == space_id && d.user_id == user_id && d.note_id == Some(note_id) && d.status == status).cloned().collect(); out.sort_by(|a,b| b.create_at.cmp(&a.create_at).then(b.id.cmp(&a.id))); out.truncate(200); Ok(out)
