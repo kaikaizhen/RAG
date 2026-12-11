@@ -1,24 +1,12 @@
-use axum::{Json, Router, routing::get};
-use lib_app::{App, lib_cors::CorsPolicyOptions};
-use serde_json::json;
+use lib_app::lib_config::{self, Configuration};
 
 #[tokio::main]
-async fn main() -> std::io::Result<()> {
-    // 對應 Program.cs：日誌 → CORS → 例外處理（panic 轉 500）→ 路由
-    let cors = CorsPolicyOptions {
-        allowed_origins: std::env::var("CORS_ALLOWED_ORIGINS")
-            .unwrap_or_default()
-            .split(',')
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .collect(),
-        ..Default::default()
-    };
-    let routes = Router::new().route("/health", get(|| async { Json(json!({ "status": "ok" })) }));
-    App::builder()
-        .logging()
-        .cors(cors)
-        .build(routes)
-        .serve(&std::env::var("BIND").unwrap_or_else(|_| "0.0.0.0:8006".into()))
-        .await
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let env = |k: &str| std::env::var(k).ok();
+    let environment = lib_config::environment_name(env);
+    let config = Configuration::load(".", &environment, std::env::vars())?;
+    let app = rag::build_app(&config, &environment)?;
+    let bind = config.get("Urls").map(str::to_owned).or_else(|| env("BIND")).unwrap_or_else(|| "0.0.0.0:8006".into());
+    app.serve(&bind).await?;
+    Ok(())
 }
