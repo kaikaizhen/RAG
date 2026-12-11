@@ -27,6 +27,9 @@ impl QuestionService {
         Ok(self.questions.list(space.user_id, space.space_id, item).await?)
     }
     pub async fn create(&self, space: &SpaceContext, input: QuestionInput) -> Result<(), ApiError> {
+        self.create_id(space, input).await.map(|_| ())
+    }
+    pub async fn create_id(&self, space: &SpaceContext, input: QuestionInput) -> Result<i32, ApiError> {
         require(space, KNOWLEDGE_WRITE)?;
         let type_id = self.type_id(space, input.qa_item_type_id).await?;
         let mut q = Question { id: 0, qa_item_type_id: input.qa_item_type_id, user_id: space.user_id, space_id: space.space_id, question: Some(input.question), answer: Some(input.answer), vector_id: None, status: status(input.status, "Verified")?, create_at: String::new(), update_at: None };
@@ -39,7 +42,7 @@ impl QuestionService {
             if self.gateway.delete(&scope, &id).await.is_err() { tracing::error!("問題向量補償刪除失敗"); }
             return Err(e.into());
         }
-        Ok(())
+        Ok(q.id)
     }
     pub async fn update(&self, space: &SpaceContext, id: i32, input: QuestionInput) -> Result<(), ApiError> {
         require(space, KNOWLEDGE_WRITE)?;

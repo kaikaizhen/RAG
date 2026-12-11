@@ -686,3 +686,16 @@ async fn api_token_hash_expiry_and_revocation_against_real_mariadb() {
     assert!(repo.revoke(user,token.id,"2023-11-14T22:15:00").await.unwrap());
     assert!(service.authenticate(&raw).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn inbox_drafts_use_version_guards_against_real_mariadb() {
+    use rag::{db::note::{MySqlNoteRepository,NoteRepository},notes::draft::Draft};
+    let Some((db,_gate))=connect().await else{return};let user=insert(&db,"draft-guard","pass",None).await;
+    let space=sqlx::query("INSERT INTO Space (`Key`,Name,IsActive) VALUES ('draft-guard','draft',1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let repo=MySqlNoteRepository::new(db.clone());let draft=Draft{id:0,space_id:space,user_id:user,question:"q".into(),answer:"a".into(),qa_item_type_id:None,source:"hook".into(),source_ref:Some("x".into()),status:"Pending".into(),accepted_question_id:None,note_id:None,version:"v1".into(),create_at:"2026-01-01T00:00:00".into(),reviewed_at:None,content_hash:"hash".into()};
+    let (created,is_new)=repo.create_draft(draft).await.unwrap();assert!(is_new);
+    let mut claimed=created.clone();claimed.status="Accepting".into();claimed.version="v2".into();
+    assert!(repo.save_draft(&claimed,"v1",false).await.unwrap());assert!(!repo.save_draft(&claimed,"v1",false).await.unwrap());
+    let stored=repo.draft_by_source(space,user,"x").await.unwrap().unwrap();assert_eq!(stored.status,"Accepting");assert_eq!(stored.version,"v2");
+    assert_eq!(repo.list_drafts(space,user,None,"Accepting").await.unwrap().len(),1);
+}
