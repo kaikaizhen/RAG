@@ -429,6 +429,9 @@ async fn question_repository_transactions_and_space_isolation_against_real_maria
     assert!(repo.get(id, other, space).await.unwrap().is_none());
     assert!(repo.list(user, space, Some(item + 1)).await.unwrap().is_empty());
     assert_eq!(repo.list(user, space, None).await.unwrap().len(), 1);
+    assert_eq!(repo.in_spaces(&[id], &[space]).await.unwrap().len(), 1);
+    assert!(repo.in_spaces(&[id], &[space + 100]).await.unwrap().is_empty());
+    assert!(repo.in_spaces(&[], &[space]).await.unwrap().is_empty());
     assert_eq!(qa.delete_item(space, item).await.unwrap(), DeleteOutcome::InUse);
     stored.question = Some("x".repeat(70_000)); stored.status = "Stale".into();
     repo.update(&stored).await.unwrap();

@@ -24,6 +24,8 @@ impl RagScope {
         ids.dedup();
         Some(Self { space_id: space.space_id, search_space_ids: ids })
     }
+    pub fn space_id(&self) -> i32 { self.space_id }
+    pub fn search_space_ids(&self) -> &[i32] { &self.search_space_ids }
     fn search_spaces(&self) -> Option<&[i32]> {
         (self.search_space_ids.len() > 1).then_some(&self.search_space_ids)
     }

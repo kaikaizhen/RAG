@@ -4,3 +4,4 @@ pub mod qa_type;
 
 pub mod type_filter;
 pub mod question;
+pub mod search;

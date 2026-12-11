@@ -285,6 +285,8 @@ pub struct FakeGateway {
     pub deletes: std::sync::Mutex<Vec<String>>,
     pub fail_upsert: std::sync::atomic::AtomicBool,
     pub fail_delete: std::sync::atomic::AtomicBool,
+    pub hits: std::sync::Mutex<Vec<rag::rag::SearchHit>>,
+    pub searches: std::sync::Mutex<Vec<(i32, Vec<i32>, Option<String>)>>,
 }
 #[async_trait::async_trait]
 impl rag::rag::RagGateway for FakeGateway {
@@ -300,7 +302,10 @@ impl rag::rag::RagGateway for FakeGateway {
         Ok(())
     }
     async fn ask(&self, _: &rag::rag::RagScope, _: &str, _: Option<&str>) -> Result<rag::rag::ChatAnswer, lib_http::HttpError> { unimplemented!() }
-    async fn search(&self, _: &rag::rag::RagScope, _: &str, _: i32, _: Option<&str>) -> Result<Vec<rag::rag::SearchHit>, lib_http::HttpError> { unimplemented!() }
+    async fn search(&self, scope: &rag::rag::RagScope, _: &str, _: i32, kind: Option<&str>) -> Result<Vec<rag::rag::SearchHit>, lib_http::HttpError> {
+        self.searches.lock().unwrap().push((scope.space_id(), scope.search_space_ids().to_vec(), kind.map(str::to_owned)));
+        Ok(self.hits.lock().unwrap().clone())
+    }
 }
 impl Harness {
     pub fn add_question(&self, item: i32, user: i32, space: i32) -> i32 {

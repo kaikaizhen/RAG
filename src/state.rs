@@ -5,7 +5,7 @@ use lib_app::{lib_auth::SubjectState, lib_password::PasswordHasher};
 
 use crate::{
     db::{space::SpaceRepository, user::UserRepository},
-    knowledge::{qa_type::QaTypeService, question::QuestionService},
+    knowledge::{qa_type::QaTypeService, question::QuestionService, search::KnowledgeSearch},
     registration::RegistrationService,
     space::SpaceManagement,
 };
@@ -18,6 +18,7 @@ pub struct AppState {
     pub space_management: Arc<SpaceManagement>,
     pub qa_types: Arc<QaTypeService>,
     pub questions: Arc<QuestionService>,
+    pub knowledge_search: Arc<KnowledgeSearch>,
     /// 建立空間的流量上限（每人每分鐘 `SpaceManagement:CreatePerMinute` 次，預設 5）。
     pub space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy,
     pub tokens: SubjectState,
