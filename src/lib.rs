@@ -25,7 +25,7 @@ use lib_app::{
     lib_auth::SubjectTokens,
     lib_config::{self, Configuration},
     lib_cors::CorsPolicyOptions,
-    lib_http::ExceptionHandlingOptions,
+    lib_http::{ExceptionHandlingOptions, client_ip::ClientIpOptions},
     lib_logging::LoggingOptions,
     lib_mail::{MailOptions, MailService},
     lib_openapi::{self, SwaggerOptions, VersionedDocument},
@@ -170,6 +170,8 @@ pub fn build_state(config: &Configuration, base_dir: &Path, deps: Dependencies) 
 /// `base_dir` 是預設密鑰檔 `encryption_config.json` 所在的目錄。
 pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, users: Arc<dyn UserRepository>, spaces: Arc<dyn SpaceRepository>, qa: Arc<dyn QaTypeRepository>, questions: Arc<dyn QuestionRepository>, chats: Arc<dyn ChatRepository>, notes: Arc<dyn NoteRepository>, webhooks: Arc<dyn webhook::repository::Repository>, api_tokens: Arc<dyn api_token::repository::Repository>) -> Result<App, Box<dyn std::error::Error>> {
     let logging: LoggingOptions = config.bind("Library:Logging")?;
+    // 放在反向代理 / CDN 後面時，日誌與流量上限看到的用戶端 IP 依這個設定決定
+    let client_ip: ClientIpOptions = config.bind("Library:ClientIp")?;
     let cors: CorsPolicyOptions = config.bind("Library:Cors")?;
     let exceptions: ExceptionHandlingOptions = config.bind("Library:ExceptionHandling")?;
     // 有設定 `Library:Mail:Host` 才建立寄信服務（建立時會驗證必填欄位）
@@ -199,6 +201,7 @@ pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, use
     Ok(App::builder()
         .development(lib_config::is_development(environment))
         .logging_with(logging)
+        .client_ip(client_ip)
         .exception_handling(exceptions)
         .cors(cors)
         .try_build(routes(state))?)
@@ -257,12 +260,30 @@ mod tests {
 
     #[test]
     fn the_client_ip_settings_are_accepted_and_invalid_ones_fail_at_startup() {
-        assert!(build(r#"{"Library":{"Logging":{"TrustedProxies":["192.0.2.0/24"],"ClientIpHeader":"X-Real-IP"}}}"#).is_ok());
-        assert!(build(r#"{"Library":{"Logging":{"TrustedProxies":["192.0.2.0/24"]}}}"#).is_ok(), "標頭預設 X-Forwarded-For");
-        let e = build(r#"{"Library":{"Logging":{"ClientIpHeader":"X-Real-IP"}}}"#).err().unwrap().to_string();
+        assert!(build(r#"{"Library":{"ClientIp":{"TrustedProxies":["192.0.2.0/24"],"Header":"X-Real-IP"}}}"#).is_ok());
+        assert!(build(r#"{"Library":{"ClientIp":{"TrustedProxies":["192.0.2.0/24"]}}}"#).is_ok(), "標頭預設 X-Forwarded-For");
+        let e = build(r#"{"Library":{"ClientIp":{"Header":"X-Real-IP"}}}"#).err().unwrap().to_string();
         assert!(e.contains("TrustedProxies"), "只設標頭沒有受信任的代理：{e}");
-        let e = build(r#"{"Library":{"Logging":{"TrustedProxies":["not-a-range"]}}}"#).err().unwrap().to_string();
+        let e = build(r#"{"Library":{"ClientIp":{"TrustedProxies":["not-a-range"]}}}"#).err().unwrap().to_string();
         assert!(e.contains("TrustedProxies"), "{e}");
+    }
+
+    /// 在反向代理後面，流量上限（依用戶端 IP）要看真正的用戶端，而不是代理：同一個用戶端用完額度，另一個不受影響。
+    #[tokio::test]
+    async fn the_per_client_rate_limit_sees_the_real_client_behind_a_trusted_proxy() {
+        use axum::{body::Body, extract::ConnectInfo, http::Request};
+        use tower::ServiceExt;
+        let app = build(r#"{"Library":{"ClientIp":{"TrustedProxies":["192.0.2.0/24"]}}}"#).unwrap().router();
+        let call = |client: &str| {
+            let mut req = Request::post("/api/v1/Auth/VerifyEmail").header("content-type", "application/json").header("x-forwarded-for", format!("6.6.6.6, {client}")).body(Body::from(r#"{"token":"x"}"#)).unwrap();
+            req.extensions_mut().insert(ConnectInfo(std::net::SocketAddr::new("192.0.2.3".parse().unwrap(), 5555)));
+            req
+        };
+        for i in 0..60 {
+            assert_ne!(app.clone().oneshot(call("198.51.100.1")).await.unwrap().status(), 429, "第 {i} 次還在額度內");
+        }
+        assert_eq!(app.clone().oneshot(call("198.51.100.1")).await.unwrap().status(), 429, "用完每分鐘 60 次");
+        assert_ne!(app.clone().oneshot(call("198.51.100.2")).await.unwrap().status(), 429, "另一個用戶端不共用代理的額度");
     }
 
     #[test]
