@@ -275,7 +275,7 @@ mod tests {
         use tower::ServiceExt;
         let app = build(r#"{"Library":{"ClientIp":{"TrustedProxies":["192.0.2.0/24"]}}}"#).unwrap().router();
         let call = |client: &str| {
-            let mut req = Request::post("/api/v1/Auth/VerifyEmail").header("content-type", "application/json").header("x-forwarded-for", format!("6.6.6.6, {client}")).body(Body::from(r#"{"token":"x"}"#)).unwrap();
+            let mut req = Request::post("/api/v1/Auth/VerifyEmail").header("content-type", "application/json").header("x-forwarded-for", format!("203.0.113.66, {client}")).body(Body::from(r#"{"token":"x"}"#)).unwrap();
             req.extensions_mut().insert(ConnectInfo(std::net::SocketAddr::new("192.0.2.3".parse().unwrap(), 5555)));
             req
         };
