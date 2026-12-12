@@ -15,6 +15,7 @@ pub mod rag;
 pub mod space;
 pub mod state;
 pub mod streaming;
+pub mod tools;
 
 use std::{path::Path, sync::Arc};
 
@@ -119,15 +120,22 @@ pub fn build_state(config: &Configuration, base_dir: &Path, deps: Dependencies) 
     );
     let max_file_bytes: usize = config.get("SkillRuntime:MaxFileBytes").map_or(Ok(256 * 1024), |v| v.trim().parse())?;
     let skills = skills::Registry::load(config.get("SkillRuntime:Root"), base_dir, max_file_bytes)?;
+    let search = Arc::new(KnowledgeSearch { questions: deps.questions.clone(), spaces: deps.spaces.clone(), gateway: deps.gateway.clone(), options: search_options.clone() });
+    let cap_path = config.get("ToolRuntime:CapabilitiesFile").filter(|v|!v.is_empty()).unwrap_or("Configuration/capabilities.json");
+    let config_path = if Path::new(cap_path).is_absolute() { std::path::PathBuf::from(cap_path) } else { base_dir.join(cap_path) };
+    let known = std::collections::HashSet::from(["knowledge.search".to_string()]);
+    let capabilities = tools::Config::load(&config_path, &known)?;
+    let tools = tools::Registry::new(vec![Arc::new(tools::SearchAdapter(search.clone()))], capabilities)?;
     let mut state = AppState {
         skills: Arc::new(skills),
+        tools: Arc::new(tools),
         skill_default_budget: search_options.default_token_budget,
         skill_max_budget: search_options.max_token_budget,
         users: deps.users.clone(),
         space_management: Arc::new(SpaceManagement::new(deps.spaces.clone())),
         qa_types: Arc::new(QaTypeService::new(deps.qa.clone(), deps.spaces.clone())),
         questions: Arc::new(QuestionService { questions: deps.questions.clone(), qa: deps.qa.clone(), gateway: deps.gateway.clone() }),
-        knowledge_search: Arc::new(KnowledgeSearch { questions: deps.questions, spaces: deps.spaces.clone(), gateway: deps.gateway.clone(), options: search_options }),
+        knowledge_search: search,
         chat: Arc::new(chat::ChatService { chats: deps.chats, spaces: deps.spaces.clone(), gateway: deps.gateway }),
         api_tokens: Arc::new(api_token::Service { repo: deps.api_tokens, users: deps.users.clone(), spaces: deps.spaces.clone(), clock: deps.clock.clone() }),
         webhooks: Arc::new(webhook::service::Service { repository: deps.webhooks, sender: deps.webhook_sender, protector: webhook::SecretProtector::new(jwt.signing_key.as_bytes()), clock: deps.clock.clone() }),

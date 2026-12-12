@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod api_token;
 pub mod chat;
+pub mod capability;
 pub mod auth_registration;
 pub mod qa_type;
 pub mod knowledge;
@@ -23,6 +24,7 @@ use crate::state::AppState;
 pub fn routes(space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy, note_write_limit: lib_app::lib_ratelimit::RateLimitPolicy) -> Router<AppState> {
     Router::new().nest("/api/v1/Auth", auth::routes().merge(auth_registration::routes())).nest("/api/v1/Space", space::routes(space_create_limit))
         .nest("/api/v1/Skill", skill::routes())
+        .nest("/api/v1/Capability", capability::routes())
         .nest("/api/v1/QaType", qa_type::type_routes())
         .nest("/api/v1/QaTypeItem", qa_type::item_routes())
         .nest("/api/v1/Question", question::routes())
