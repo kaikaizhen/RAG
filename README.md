@@ -6,6 +6,13 @@
 
 Rust API、Python 向量服務與獨立前端，讓個人與團隊在各自的空間管理知識。
 
+![Rust](https://img.shields.io/badge/Rust-2024_edition-000000?style=flat-square&logo=rust&logoColor=white)
+![axum](https://img.shields.io/badge/axum-0.8-5B5BD6?style=flat-square)
+![FastAPI](https://img.shields.io/badge/FastAPI-Python-009688?style=flat-square&logo=fastapi&logoColor=white)
+![MariaDB](https://img.shields.io/badge/MariaDB-Database-003545?style=flat-square&logo=mariadb&logoColor=white)
+![Qdrant](https://img.shields.io/badge/Qdrant-Vector_DB-DC244C?style=flat-square)
+![Ollama](https://img.shields.io/badge/Ollama-Embedding-000000?style=flat-square&logo=ollama&logoColor=white)
+
 </div>
 
 ---
