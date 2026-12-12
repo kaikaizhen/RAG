@@ -28,7 +28,9 @@ use lib_app::{
     lib_http::ExceptionHandlingOptions,
     lib_logging::LoggingOptions,
     lib_mail::{MailOptions, MailService},
+    lib_openapi::{self, SwaggerOptions, VersionedDocument},
     lib_password::PasswordHasher,
+    lib_versioning::ApiVersion,
 };
 use serde_json::json;
 
@@ -74,7 +76,12 @@ pub fn routes(state: AppState) -> Router {
     let space_create_limit = state.space_create_limit.clone();
     let note_write_limit = state.note_write_limit.clone();
     let api_tokens = state.api_tokens.clone();
-    Router::new().route("/health", get(|| async { Json(json!({ "status": "ok" })) })).merge(api::routes(space_create_limit, note_write_limit).with_state(state)).layer(axum::middleware::from_fn_with_state(api_tokens, api_token::identify))
+    let document = serde_json::from_str(include_str!("../docs/legacy-dotnet/openapi/rag-api.v1.json"))
+        .expect("內建 API 規格必須是有效 JSON");
+    let options = SwaggerOptions { title: "RAG 應用平台".into(), description: "RAG 應用平台 API 規格參考".into(), ..Default::default() };
+    let docs = lib_openapi::router(&options, vec![VersionedDocument { version: ApiVersion::new(1, 0), deprecated: false, document }])
+        .expect("內建 API 文件設定必須有效");
+    Router::new().route("/health", get(|| async { Json(json!({ "status": "ok" })) })).merge(api::routes(space_create_limit, note_write_limit).with_state(state)).layer(axum::middleware::from_fn_with_state(api_tokens, api_token::identify)).merge(docs)
 }
 
 /// 組出服務所需的外部相依（資料存取、寄信、時鐘）。正式環境由 [`build_app`] 依設定建立；測試可以換成假的。
