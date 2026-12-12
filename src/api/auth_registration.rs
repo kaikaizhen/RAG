@@ -32,8 +32,8 @@ struct RegistrationResultVm {
     message: &'static str,
 }
 
-/// 流量上限。放在反向代理後面時，看到的多半是代理的 IP，所以寄信的 `Register` 以全域為單位限制總量（每分鐘 30 次），
-/// 同一信箱另有冷卻時間；`VerifyEmail` 則依用戶端 IP（每分鐘 60 次）。
+/// 流量上限。寄信的 `Register` 以全域為單位限制總量（每分鐘 30 次），同一信箱另有冷卻時間；
+/// `VerifyEmail` 依用戶端 IP（每分鐘 60 次）；放在反向代理後面時，依 `Library:ClientIp` 設定取得真正的用戶端。
 pub fn routes() -> Router<AppState> {
     let limit = |permit_limit, partition| RateLimitPolicy::new(RateLimitOptions { permit_limit, window: Duration::from_secs(60), partition }).expect("固定的流量上限設定合法");
     Router::new()
