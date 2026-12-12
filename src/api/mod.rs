@@ -14,6 +14,7 @@ pub mod question;
 pub mod space;
 pub mod skill;
 pub mod webhook;
+pub mod user;
 
 use axum::Router;
 
@@ -29,6 +30,7 @@ pub fn routes(space_create_limit: lib_app::lib_ratelimit::RateLimitPolicy, note_
         .nest("/api/v1/Chat", chat::routes())
         .nest("/api/v1/ApiToken", api_token::routes())
         .nest("/api/v1/Webhook", webhook::routes())
+        .nest("/api/v1/User", user::routes())
         .nest("/api/v1/Inbox", inbox::routes(note_write_limit.clone()))
         .nest("/api/v1/Note", note::routes(note_write_limit.clone()))
         .nest("/api/v1/NoteFolder", note_folder::routes(note_write_limit.clone()))

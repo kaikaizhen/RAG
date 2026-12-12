@@ -14,6 +14,7 @@ pub struct RagScope {
 }
 
 impl RagScope {
+    pub(crate) fn verified_record(space_id:i32)->Option<Self>{ (space_id>0).then(||Self{space_id,search_space_ids:vec![space_id]}) }
     pub fn current(space: &SpaceContext) -> Self {
         Self { space_id: space.space_id, search_space_ids: vec![space.space_id] }
     }

@@ -286,6 +286,7 @@ pub fn claims(subject: Option<&str>, token_use: Option<&str>, now: i64, nbf: i64
 pub struct FakeGateway {
     pub upserts: std::sync::Mutex<Vec<rag::rag::VectorQuestion>>,
     pub deletes: std::sync::Mutex<Vec<String>>,
+    pub delete_scopes: std::sync::Mutex<Vec<i32>>,
     pub fail_upsert: std::sync::atomic::AtomicBool,
     pub fail_delete: std::sync::atomic::AtomicBool,
     pub hits: std::sync::Mutex<Vec<rag::rag::SearchHit>>,
@@ -302,8 +303,9 @@ impl rag::rag::RagGateway for FakeGateway {
         if self.fail_upsert.load(Ordering::SeqCst) { return Err(lib_http::HttpError::new(StatusCode::INTERNAL_SERVER_ERROR, "ToVector API Error")); }
         Ok("vector-1".into())
     }
-    async fn delete(&self, _: &rag::rag::RagScope, id: &str) -> Result<(), lib_http::HttpError> {
+    async fn delete(&self, scope: &rag::rag::RagScope, id: &str) -> Result<(), lib_http::HttpError> {
         self.deletes.lock().unwrap().push(id.into());
+        self.delete_scopes.lock().unwrap().push(scope.space_id());
         if self.fail_delete.load(Ordering::SeqCst) { return Err(lib_http::HttpError::new(StatusCode::INTERNAL_SERVER_ERROR, "DeleteVector API Error")); }
         Ok(())
     }

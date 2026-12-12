@@ -82,6 +82,9 @@ pub trait UserRepository: Send + Sync {
     async fn get_by_id(&self, id: i32) -> Result<Option<UserCache>, RepoError>;
     /// 只更新密碼欄位。
     async fn set_password(&self, id: i32, password: &str) -> Result<(), RepoError>;
+    async fn update_profile(&self, id:i32, password:&str, zh:Option<&str>, en:Option<&str>, other:Option<&str>) -> Result<(),RepoError>;
+    async fn create_user(&self, account:&str, password:&str, zh:Option<&str>, en:Option<&str>, other:Option<&str>) -> Result<CreateOutcome,RepoError>;
+    async fn delete_user(&self,id:i32)->Result<(),RepoError>;
 }
 
 pub struct MySqlUserRepository {
@@ -151,6 +154,20 @@ impl UserRepository for MySqlUserRepository {
             false => Err(RepoError::NotFound),
         }
     }
+    async fn update_profile(&self,id:i32,password:&str,zh:Option<&str>,en:Option<&str>,other:Option<&str>)->Result<(),RepoError>{
+        sqlx::query("UPDATE `UserCache` SET `Password`=?,`NameZh`=?,`NameEn`=?,`NameOther`=? WHERE `ID`=?").bind(password).bind(zh).bind(en).bind(other).bind(id).execute(self.db.pool()).await?;Ok(())
+    }
+    async fn create_user(&self,account:&str,password:&str,zh:Option<&str>,en:Option<&str>,other:Option<&str>)->Result<CreateOutcome,RepoError>{
+        match sqlx::query("INSERT INTO `UserCache` (`Account`,`Password`,`NameZh`,`NameEn`,`NameOther`,`IsActive`,`Manage`) VALUES (?,?,?,?,?,1,'free')").bind(account).bind(password).bind(zh).bind(en).bind(other).execute(self.db.pool()).await {Ok(r)=>Ok(CreateOutcome::Created(r.last_insert_id() as i32)),Err(e) if e.as_database_error().is_some_and(|e|e.is_unique_violation())=>Ok(CreateOutcome::AlreadyExists),Err(e)=>Err(e.into())}
+    }
+    async fn delete_user(&self,id:i32)->Result<(),RepoError>{
+        let mut tx=self.db.pool().begin().await?;
+        sqlx::query("DELETE l FROM `ChatLog` l JOIN `ChatHeader` h ON h.`ID`=l.`ChatHeaderID` WHERE h.`UserID`=?").bind(id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM `ChatHeader` WHERE `UserID`=?").bind(id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM `Questions` WHERE `UserID`=?").bind(id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM `UserCache` WHERE `ID`=?").bind(id).execute(&mut *tx).await?;tx.commit().await?;Ok(())
+    }
+
 }
 
 /// 記憶體版，給單元測試與沒有資料庫的情境使用。帳號比對不分大小寫，與資料庫的定序一致。
@@ -267,6 +284,10 @@ impl UserRepository for InMemoryUserRepository {
             None => Err(RepoError::NotFound),
         }
     }
+    async fn update_profile(&self,id:i32,password:&str,zh:Option<&str>,en:Option<&str>,other:Option<&str>)->Result<(),RepoError>{let mut users=self.users.lock().unwrap();let u=users.get_mut(&id).ok_or(RepoError::NotFound)?;u.password=password.into();u.name_zh=zh.map(str::to_owned);u.name_en=en.map(str::to_owned);u.name_other=other.map(str::to_owned);Ok(())}
+    async fn create_user(&self,account:&str,password:&str,zh:Option<&str>,en:Option<&str>,other:Option<&str>)->Result<CreateOutcome,RepoError>{let mut users=self.users.lock().unwrap();if users.values().any(|u|u.account.eq_ignore_ascii_case(account)){return Ok(CreateOutcome::AlreadyExists)}let id=users.keys().max().copied().unwrap_or(0)+1;users.insert(id,UserCache{id,account:account.into(),password:password.into(),name_zh:zh.map(str::to_owned),name_en:en.map(str::to_owned),name_other:other.map(str::to_owned),is_active:true,manage:"free".into()});Ok(CreateOutcome::Created(id))}
+    async fn delete_user(&self,id:i32)->Result<(),RepoError>{self.users.lock().unwrap().remove(&id);self.memberships.lock().unwrap().retain(|m|m.user_id!=id);Ok(())}
+
 }
 
 #[async_trait]

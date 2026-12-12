@@ -699,3 +699,16 @@ async fn inbox_drafts_use_version_guards_against_real_mariadb() {
     let stored=repo.draft_by_source(space,user,"x").await.unwrap().unwrap();assert_eq!(stored.status,"Accepting");assert_eq!(stored.version,"v2");
     assert_eq!(repo.list_drafts(space,user,None,"Accepting").await.unwrap().len(),1);
 }
+#[tokio::test]
+async fn deleting_user_removes_questions_and_chat_in_a_database_transaction() {
+    use rag::db::user::UserRepository;
+    let Some((db,_gate))=connect().await else{return};let user=insert(&db,"remove-user","pass",None).await;
+    let space=sqlx::query("INSERT INTO Space (`Key`,Name,IsActive) VALUES ('remove-user','test',1)").execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let typ=sqlx::query("INSERT INTO `QaType` (`SpaceID`,`NameZh`,`NameEn`,`NameOther`,`IsActive`) VALUES (?,'t','t','t',1)").bind(space).execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    let item=sqlx::query("INSERT INTO `QaItemType` (`QaTypeID`,`NameZh`,`NameEn`,`NameOther`,`IsActive`) VALUES (?,'i','i','i',1)").bind(typ).execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    sqlx::query("INSERT INTO `Questions` (`UserID`,`SpaceID`,`QaItemTypeID`,`Question`,`Answer`,`Status`) VALUES (?,?,?,'q','a','Verified')").bind(user).bind(space).bind(item).execute(db.pool()).await.unwrap();
+    let chat=sqlx::query("INSERT INTO `ChatHeader` (`UserID`,`SpaceID`,`Name`) VALUES (?,?,'chat')").bind(user).bind(space).execute(db.pool()).await.unwrap().last_insert_id() as i32;
+    sqlx::query("INSERT INTO `ChatLog` (`ChatHeaderID`,`Questions`,`Answer`) VALUES (?,'q','a')").bind(chat).execute(db.pool()).await.unwrap();
+    let repo=MySqlUserRepository::new(db.clone());repo.delete_user(user).await.unwrap();
+    assert!(repo.get_by_id(user).await.unwrap().is_none());assert_eq!(count(&db,"Questions").await,0);assert_eq!(count(&db,"ChatHeader").await,0);assert_eq!(count(&db,"ChatLog").await,0);
+}

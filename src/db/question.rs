@@ -35,6 +35,7 @@ pub trait QuestionTransaction: Send {
 #[async_trait]
 pub trait QuestionRepository: Send + Sync {
     async fn begin(&self) -> Result<Box<dyn QuestionTransaction>, RepoError>;
+    async fn for_user(&self,user:i32)->Result<Vec<Question>,RepoError>;
     async fn in_spaces(&self, ids: &[i32], spaces: &[i32]) -> Result<Vec<Question>, RepoError>;
     async fn list(&self, user: i32, space: i32, item: Option<i32>) -> Result<Vec<Question>, RepoError>;
     async fn get(&self, id: i32, user: i32, space: i32) -> Result<Option<Question>, RepoError>;
@@ -64,6 +65,7 @@ impl QuestionTransaction for MySqlQuestionTransaction {
 
 #[async_trait]
 impl QuestionRepository for MySqlQuestionRepository {
+    async fn for_user(&self,user:i32)->Result<Vec<Question>,RepoError>{Ok(sqlx::query_as(&format!("{SELECT} WHERE `UserID`=? ORDER BY `ID`")).bind(user).fetch_all(self.db.pool()).await?)}
     async fn in_spaces(&self, ids: &[i32], spaces: &[i32]) -> Result<Vec<Question>, RepoError> {
         if ids.is_empty() || spaces.is_empty() { return Ok(vec![]); }
         let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new(SELECT);
@@ -129,6 +131,7 @@ impl QuestionTransaction for InMemoryQuestionTransaction {
 }
 #[async_trait]
 impl QuestionRepository for InMemoryQuestionRepository {
+    async fn for_user(&self,user:i32)->Result<Vec<Question>,RepoError>{Ok(self.rows.lock().unwrap().iter().filter(|q|q.user_id==user).cloned().collect())}
     async fn in_spaces(&self, ids: &[i32], spaces: &[i32]) -> Result<Vec<Question>, RepoError> {
         Ok(self.rows.lock().unwrap().iter().filter(|q| ids.contains(&q.id) && spaces.contains(&q.space_id)).cloned().collect())
     }
