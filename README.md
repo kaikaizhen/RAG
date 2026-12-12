@@ -26,6 +26,7 @@
 | Skills：受控載入、繼承與依空間解析、預算限制 | ✅ |
 | 工具能力：空間允許清單、參數驗證、逾時與稽核 | ✅ |
 | 使用者：本人查詢、更新、刪除，刪除前同步各空間向量 | ✅ |
+| API 合約：已保存規格中的路由、主要回應欄位及成功／錯誤狀態碼 | ✅ 持續由測試檢查 |
 
 ## 同時開發 LibraryRs
 
@@ -56,6 +57,10 @@ cargo run                       # 預設 0.0.0.0:8006，GET /health
 ```
 
 金鑰不會由程式自動產生；找不到或太短會在啟動時直接失敗。
+
+工具能力預設讀取 `Configuration/capabilities.json`；可用 `ToolRuntime__CapabilitiesFile` 指定其他設定檔，設定錯誤時不會啟動。技能預設關閉；設定 `SkillRuntime__Root` 後會在啟動時驗證 `spaces.json` 與所有技能和工作流程，`SkillRuntime__MaxFileBytes` 預設為 262144。
+
+Webhook 背景投遞預設啟用；`Webhooks__DispatcherEnabled=false` 可以關閉，寫入額度由 `Inbox__WritePerMinute` 設定，每人每分鐘預設 60 次。
 
 ## 測試
 
