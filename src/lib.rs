@@ -256,6 +256,16 @@ mod tests {
     }
 
     #[test]
+    fn the_client_ip_settings_are_accepted_and_invalid_ones_fail_at_startup() {
+        assert!(build(r#"{"Library":{"Logging":{"TrustedProxies":["192.0.2.0/24"],"ClientIpHeader":"X-Real-IP"}}}"#).is_ok());
+        assert!(build(r#"{"Library":{"Logging":{"TrustedProxies":["192.0.2.0/24"]}}}"#).is_ok(), "標頭預設 X-Forwarded-For");
+        let e = build(r#"{"Library":{"Logging":{"ClientIpHeader":"X-Real-IP"}}}"#).err().unwrap().to_string();
+        assert!(e.contains("TrustedProxies"), "只設標頭沒有受信任的代理：{e}");
+        let e = build(r#"{"Library":{"Logging":{"TrustedProxies":["not-a-range"]}}}"#).err().unwrap().to_string();
+        assert!(e.contains("TrustedProxies"), "{e}");
+    }
+
+    #[test]
     fn invalid_configuration_fails_at_startup() {
         // 憑證 + 任意來源（沒列來源）是 CORS 規範禁止的組合
         assert!(build(r#"{"Library":{"Cors":{"AllowCredentials":true}}}"#).is_err());

@@ -114,6 +114,8 @@ cargo run
 | `RagOption__BaseUrl` | 向量服務位址，預設 `http://localhost:8007` |
 | `RagOption__InternalApiKey` | 向量服務的內部 API 金鑰 |
 | `BIND` | API 監聽位址，預設 `0.0.0.0:8006` |
+| `Library__Logging__TrustedProxies__0`、`__1`… | 受信任的代理位址範圍（CIDR），由使用的人依自己的部署填入；沒設定時日誌的用戶端 IP 就是連線的對端位址 |
+| `Library__Logging__ClientIpHeader` | 代理轉送用戶端位址的標頭，預設 `X-Forwarded-For`（也可用 `X-Real-IP`、`CF-Connecting-IP`）；需要同時設定 `TrustedProxies`。連線的對端不是受信任的代理就不採信標頭，否則由右往左略過受信任的代理。每筆請求日誌都帶 `clientIp` |
 | `Registration__Enabled` | 開放信箱註冊，預設 `false` |
 | `Registration__VerifyUrlBase` | 前端信箱驗證頁的完整網址；啟用註冊時必填 |
 | `Library__Mail__Host`、`Library__Mail__Account`、`Library__Mail__Password` | SMTP 設定；啟用註冊時必填 |

@@ -1319,7 +1319,7 @@ dependencies = [
 [[package]]
 name = "lib-app"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "axum",
  "lib-auth",
@@ -1351,7 +1351,7 @@ dependencies = [
 [[package]]
 name = "lib-auth"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1368,7 +1368,7 @@ dependencies = [
 [[package]]
 name = "lib-cache"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "lib-config",
  "moka",
@@ -1382,7 +1382,7 @@ dependencies = [
 [[package]]
 name = "lib-config"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "serde",
  "serde_json",
@@ -1392,7 +1392,7 @@ dependencies = [
 [[package]]
 name = "lib-cors"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "http",
  "serde",
@@ -1403,7 +1403,7 @@ dependencies = [
 [[package]]
 name = "lib-encryption"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -1419,7 +1419,7 @@ dependencies = [
 [[package]]
 name = "lib-files"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "getrandom 0.3.4",
  "lib-http",
@@ -1434,7 +1434,7 @@ dependencies = [
 [[package]]
 name = "lib-http"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "axum",
  "matchit",
@@ -1448,7 +1448,7 @@ dependencies = [
 [[package]]
 name = "lib-idempotency"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "lib-config",
  "serde",
@@ -1461,7 +1461,7 @@ dependencies = [
 [[package]]
 name = "lib-logging"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "axum",
  "getrandom 0.3.4",
@@ -1475,7 +1475,7 @@ dependencies = [
 [[package]]
 name = "lib-mail"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "lettre",
  "mime_guess",
@@ -1488,7 +1488,7 @@ dependencies = [
 [[package]]
 name = "lib-observability"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "serde",
  "thiserror",
@@ -1497,7 +1497,7 @@ dependencies = [
 [[package]]
 name = "lib-openapi"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "axum",
  "lib-versioning",
@@ -1510,7 +1510,7 @@ dependencies = [
 [[package]]
 name = "lib-otel"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "axum",
  "lib-logging",
@@ -1529,7 +1529,7 @@ dependencies = [
 [[package]]
 name = "lib-otp"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "base32",
  "getrandom 0.3.4",
@@ -1544,7 +1544,7 @@ dependencies = [
 [[package]]
 name = "lib-password"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -1557,7 +1557,7 @@ dependencies = [
 [[package]]
 name = "lib-ratelimit"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "axum",
  "lib-config",
@@ -1568,7 +1568,7 @@ dependencies = [
 [[package]]
 name = "lib-repo"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "chrono",
  "lib-http",
@@ -1580,7 +1580,7 @@ dependencies = [
 [[package]]
 name = "lib-resilience"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "lib-config",
  "serde",
@@ -1592,12 +1592,12 @@ dependencies = [
 [[package]]
 name = "lib-result"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 
 [[package]]
 name = "lib-versioning"
 version = "0.1.0"
-source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#d74d62d777815c4cd5e2c8badf14ea8f25005247"
+source = "git+https://github.com/kaikaizhen/library-rs.git?branch=develop#1ac0f5b158949391e160d354c308d0d7b66a4c21"
 dependencies = [
  "axum",
  "lib-http",
