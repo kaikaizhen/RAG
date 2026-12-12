@@ -10,6 +10,7 @@ pub mod inbox;
 pub mod notes;
 pub mod webhook;
 pub mod registration;
+pub mod skills;
 pub mod rag;
 pub mod space;
 pub mod state;
@@ -116,7 +117,12 @@ pub fn build_state(config: &Configuration, base_dir: &Path, deps: Dependencies) 
             Arc::new(move || (clock() * 1000) as u64)
         },
     );
+    let max_file_bytes: usize = config.get("SkillRuntime:MaxFileBytes").map_or(Ok(256 * 1024), |v| v.trim().parse())?;
+    let skills = skills::Registry::load(config.get("SkillRuntime:Root"), base_dir, max_file_bytes)?;
     let mut state = AppState {
+        skills: Arc::new(skills),
+        skill_default_budget: search_options.default_token_budget,
+        skill_max_budget: search_options.max_token_budget,
         users: deps.users.clone(),
         space_management: Arc::new(SpaceManagement::new(deps.spaces.clone())),
         qa_types: Arc::new(QaTypeService::new(deps.qa.clone(), deps.spaces.clone())),

@@ -97,6 +97,7 @@ impl FakeMailer {
 
 pub struct Harness {
     pub app: Router,
+    pub state: rag::state::AppState,
     pub users: Arc<InMemoryUserRepository>,
     pub qa: Arc<InMemoryQaTypeRepository>,
     pub questions: Arc<rag::db::question::InMemoryQuestionRepository>,
@@ -131,11 +132,11 @@ pub fn harness_full(now: i64, users: Vec<UserCache>, registration: Option<Value>
     let webhooks = state.webhooks.clone();
     // 受保護端點的代表：任何 `CurrentUser` 檢查都一樣，所以用一個最小的路由測試
     let protected = Router::new().route("/api/v1/Test/Me", get(|CurrentUser(id): CurrentUser| async move { id.to_string() })).with_state(state.clone());
-    let app = rag::routes(state)
+    let app = rag::routes(state.clone())
         .merge(protected)
         .layer(lib_http::catch_panic_layer())
         .layer(axum::middleware::from_fn_with_state(Arc::new(ExceptionHandlingOptions::default()), lib_http::exception_handling));
-    Harness { app, users: repo, qa, questions, gateway, webhooks, tokens, clock, mail }
+    Harness { app, state, users: repo, qa, questions, gateway, webhooks, tokens, clock, mail }
 }
 
 pub fn harness_at(now: i64, users: Vec<UserCache>) -> Harness {
