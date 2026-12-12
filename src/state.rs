@@ -15,6 +15,7 @@ use crate::{
 pub struct AppState {
     pub users: Arc<dyn UserRepository>,
     pub skills: Arc<crate::skills::Registry>,
+    pub tools: Arc<crate::tools::Registry>,
     pub skill_default_budget: i32,
     pub skill_max_budget: i32,
     pub spaces: Arc<dyn SpaceRepository>,

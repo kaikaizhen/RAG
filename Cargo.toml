@@ -20,6 +20,7 @@ base64 = "0.22"
 getrandom = "0.3"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
+tokio-util = "0.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # FromRow 的衍生巨集展開時會引用 sqlx；版本與 library-rs 一致
