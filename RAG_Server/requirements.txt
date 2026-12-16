@@ -40,3 +40,11 @@ click==8.2.1
 # Threading & Concurrency (標準庫已內建)
 # 這裡不用另外安裝 threading / time / datetime / uuid
 # ----------------------------
+
+# ----------------------------
+# OpenTelemetry（W3C Trace Context 追蹤；版本需成對：sdk 1.39.1 ↔ instrumentation 0.60b1）
+# ----------------------------
+opentelemetry-sdk==1.39.1
+opentelemetry-exporter-otlp-proto-http==1.39.1
+opentelemetry-instrumentation-fastapi==0.60b1
+opentelemetry-instrumentation-requests==0.60b1
