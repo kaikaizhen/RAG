@@ -64,3 +64,12 @@ async fn application_token_creates_note_draft_and_webhook_event_without_manageme
     assert_eq!(call(&h,&token,"PUT",&format!("/api/v1/Note/{note_id}"),Some(spaces.default),Some(json!({"title":"t","content":"x","version":note.json()["version"]}))).await.status,StatusCode::UNAUTHORIZED);
     assert_eq!(call(&h,&token,"GET","/api/v1/ApiToken",None,None).await.status,StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn restricted_token_without_space_header_uses_its_own_space() {
+    let h=harness();let spaces=h.seed_spaces();let login=h.token_for(1);
+    let r=call(&h,&login,"POST","/api/v1/ApiToken",None,Some(json!({"name":"r","scopes":["space.read"],"spaceIDs":[spaces.second]}))).await;
+    let token=r.json()["token"].as_str().unwrap().to_owned();
+    let cur=call(&h,&token,"GET","/api/v1/Space/current",None,None).await;
+    assert_eq!(cur.status,StatusCode::OK,"{}",cur.body);assert_eq!(cur.json()["spaceID"].as_i64().unwrap(),i64::from(spaces.second));
+}

@@ -94,6 +94,11 @@ impl FromRequestParts<AppState> for SpaceExecution {
             tracing::error!(error = %e, "讀取成員資格失敗");
             SpaceRejection::Failed(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
         })?;
+        // 權杖限定了 Space 時，只在這些 Space 裡挑：沒帶 X-Space-Id 也不會落到範圍外的預設空間。
+        let memberships: Vec<_> = match token.as_ref().filter(|t| !t.space_ids.is_empty()) {
+            Some(t) => memberships.into_iter().filter(|m| t.space_ids.contains(&m.space_id)).collect(),
+            None => memberships,
+        };
         let space = resolve(user_id, space_hint, &memberships).map_err(|f| match f {
             SpaceResolutionFailure::SelectionRequired => SpaceRejection::Failed(StatusCode::FORBIDDEN, "Space selection required"),
             _ => SpaceRejection::Failed(StatusCode::FORBIDDEN, "Forbidden space"),
