@@ -4,6 +4,10 @@ use async_trait::async_trait;
 use lib_app::{lib_http::{HttpError, StatusCode}, lib_resilience::{CallInfo, Pipeline, ResilienceOptions, Verdict}};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tracing::Instrument;
+
+/// span 名稱與屬性只放路徑，不放查詢字串（可能帶資料）。
+fn path_of(url: &str) -> &str { let rest = url.split_once("://").map_or(url, |(_, r)| r); let path = rest.find('/').map_or("/", |i| &rest[i..]); path.split('?').next().unwrap_or("/") }
 
 use crate::{RagOption, space::SpaceContext};
 
@@ -86,8 +90,13 @@ impl HttpRagGateway {
     }
 
     async fn send(&self, method: reqwest::Method, url: String, body: Option<Value>, error: &'static str) -> Result<reqwest::Response, HttpError> {
+        // 對 Python 的呼叫自成一個 client span；每次嘗試（含重試）都帶 W3C traceparent，Python 端的 span 接在這下面
+        let span = tracing::info_span!("rag.http", otel.kind = "client", otel.name = %format!("{} {}", method, path_of(&url)), http.request.method = %method, url.path = %path_of(&url));
         self.pipeline.execute(CallInfo::for_method(method.as_str()), |_| {
             let mut request = self.client.request(method.clone(), &url).header("X-Internal-Api-Key", &self.options.internal_api_key);
+            let mut trace = axum::http::HeaderMap::new();
+            lib_app::lib_otel::inject_trace_context(&mut trace);
+            request = request.headers(trace);
             if let Some(body) = &body { request = request.json(body); }
             async move { request.send().await }
         }, |result| match result {
@@ -95,7 +104,7 @@ impl HttpRagGateway {
             Ok(response) if response.status().is_server_error() || response.status().as_u16() == 429 || response.status().as_u16() == 408 => Verdict::Transient { retry_after: None },
             Ok(_) => Verdict::Permanent,
             Err(_) => Verdict::Transient { retry_after: None },
-        }).await.map_err(|_| HttpError::new(StatusCode::INTERNAL_SERVER_ERROR, error))
+        }).instrument(span).await.map_err(|_| HttpError::new(StatusCode::INTERNAL_SERVER_ERROR, error))
     }
     fn url(&self, path: &str) -> String { format!("{}{}", self.options.base_url, path) }
 }
