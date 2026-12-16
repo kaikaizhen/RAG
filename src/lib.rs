@@ -172,6 +172,8 @@ pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, use
     let logging: LoggingOptions = config.bind("Library:Logging")?;
     // 放在反向代理 / CDN 後面時，日誌與流量上限看到的用戶端 IP 依這個設定決定
     let client_ip: ClientIpOptions = config.bind("Library:ClientIp")?;
+    // trace / metric 匯出（Library:Observability）；沒設 OtlpEndpoint 時只產生 trace id 給日誌用，不匯出
+    let observability: lib_app::lib_observability::ObservabilityOptions = config.bind("Library:Observability")?;
     let cors: CorsPolicyOptions = config.bind("Library:Cors")?;
     let exceptions: ExceptionHandlingOptions = config.bind("Library:ExceptionHandling")?;
     // 有設定 `Library:Mail:Host` 才建立寄信服務（建立時會驗證必填欄位）
@@ -202,6 +204,7 @@ pub fn build_app(config: &Configuration, environment: &str, base_dir: &Path, use
         .development(lib_config::is_development(environment))
         .logging_with(logging)
         .client_ip(client_ip)
+        .observability(observability, lib_app::lib_otel::ServiceDefaults { service_name: "rag-api".into(), environment: environment.to_owned() })
         .exception_handling(exceptions)
         .cors(cors)
         .try_build(routes(state))?)

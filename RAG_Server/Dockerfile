@@ -6,7 +6,7 @@ WORKDIR /app
 
 # 複製需求檔與程式碼進 container
 COPY requirements.txt .
-COPY main.py .
+COPY main.py telemetry.py ./
 
 # 安裝套件
 RUN pip install --no-cache-dir -r requirements.txt

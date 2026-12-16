@@ -11,6 +11,8 @@ import re
 import uuid
 import requests
 
+from telemetry import setup_tracing
+
 # ==============================
 # 環境設定（請透過 .env 或環境變數提供）
 # ==============================
@@ -49,6 +51,9 @@ SPACE_ID_KEY = "space_id"
 # ==============================
 # root_path 讓服務可以掛在 Nginx 的 /ai/ 前綴之下，docs / openapi.json 連結才會正確
 app = FastAPI(title="RAG API", root_path=os.getenv("RAG_ROOT_PATH", ""))
+
+# W3C Trace Context：接上 rag-api 帶來的 traceparent（見 telemetry.py）
+setup_tracing(app)
 
 # 啟用 CORS（跨域設定）
 app.add_middleware(

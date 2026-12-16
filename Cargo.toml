@@ -33,6 +33,10 @@ tracing = "0.1"
 [dev-dependencies]
 jsonwebtoken = "9"
 tower = "0.5"
+tracing-subscriber = { version = "0.3", features = ["registry"] }
+tracing-opentelemetry = "0.34"
+opentelemetry = "0.33"
+opentelemetry_sdk = "0.33"
 
 # 密碼雜湊（PBKDF2 要 21 萬次迭代）在除錯建置下慢很多倍，測試會因此變慢；這幾個套件固定最佳化
 [profile.dev.package.lib-password]
