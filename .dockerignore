@@ -1,0 +1,14 @@
+target
+.git
+.env
+RAG
+RAG_Server
+apps
+docs/*
+!docs/legacy-dotnet
+docs/legacy-dotnet/*
+!docs/legacy-dotnet/openapi
+tests
+scripts
+secrets
+backup
