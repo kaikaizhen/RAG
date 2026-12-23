@@ -2954,7 +2954,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"id\": 1,\n  \"account\": \"string\",\n  \"password\": \"string\",\n  \"nameZh\": null,\n  \"nameEn\": null,\n  \"nameOther\": null,\n  \"manage\": \"string\",\n  \"isActive\": true\n}",
+              "raw": "{\n  \"id\": 1,\n  \"account\": \"string\",\n  \"currentPassword\": null,\n  \"password\": \"string\",\n  \"nameZh\": null,\n  \"nameEn\": null,\n  \"nameOther\": null,\n  \"manage\": \"string\",\n  \"isActive\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"

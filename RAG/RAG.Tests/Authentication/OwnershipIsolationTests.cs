@@ -60,7 +60,7 @@ namespace RAG.Tests.Authentication
         {
             var response = await _clientA.PutAsJsonAsync("/api/v1/User", new
             {
-                ID = SeedData.UserA, Account = SeedData.UserAAccount, Password = "newpass", NameZh = "A2", Manage = "admin", IsActive = false
+                ID = SeedData.UserA, Account = SeedData.UserAAccount, CurrentPassword = SeedData.UserAPassword, Password = "newpass", NameZh = "A2", Manage = "admin", IsActive = false
             });
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -70,6 +70,63 @@ namespace RAG.Tests.Authentication
             Assert.True(new RAG.Authentication.Pbkdf2PasswordHasher().Verify("newpass", userA.Password, out _));
             Assert.Equal("free", userA.Manage);
             Assert.True(userA.IsActive);
+        }
+
+        /// <summary>
+        /// 當前密碼不對、或改密碼卻沒附當前密碼：一律 400，而且名稱和密碼都不能被改
+        /// </summary>
+        [Theory]
+        [InlineData("wrong", "newpass")]
+        [InlineData("wrong", "wrong")]
+        [InlineData(null, "newpass")]
+        [InlineData("", "newpass")]
+        public async Task Cannot_update_self_without_correct_current_password(string? currentPassword, string password)
+        {
+            var response = await _clientA.PutAsJsonAsync("/api/v1/User", new
+            {
+                ID = SeedData.UserA, Account = SeedData.UserAAccount, CurrentPassword = currentPassword, Password = password, NameZh = "A2", Manage = "free"
+            });
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains("當前密碼不正確", await response.Content.ReadAsStringAsync());
+            var userA = await SeedData.GetUserAsync(_factory, SeedData.UserA);
+            Assert.Equal("A", userA!.NameZh);
+            Assert.True(new RAG.Authentication.Pbkdf2PasswordHasher().Verify(SeedData.UserAPassword, userA.Password, out _));
+        }
+
+        /// <summary>
+        /// 超過 128 字的密碼登入時一定驗證失敗，所以不能讓使用者換成這種密碼
+        /// </summary>
+        [Fact]
+        public async Task Cannot_change_password_to_one_that_can_never_log_in()
+        {
+            var response = await _clientA.PutAsJsonAsync("/api/v1/User", new
+            {
+                ID = SeedData.UserA, Account = SeedData.UserAAccount, CurrentPassword = SeedData.UserAPassword, Password = new string('x', 129), NameZh = "A2", Manage = "free"
+            });
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var userA = await SeedData.GetUserAsync(_factory, SeedData.UserA);
+            Assert.True(new RAG.Authentication.Pbkdf2PasswordHasher().Verify(SeedData.UserAPassword, userA!.Password, out _));
+        }
+
+        /// <summary>
+        /// 只改名稱：密碼維持不變。沒有 CurrentPassword 的舊版前端把當前密碼放在 Password，也要能用
+        /// </summary>
+        [Theory]
+        [InlineData(SeedData.UserAPassword)]
+        [InlineData(null)]
+        public async Task Can_rename_self_and_keep_password(string? currentPassword)
+        {
+            var response = await _clientA.PutAsJsonAsync("/api/v1/User", new
+            {
+                ID = SeedData.UserA, Account = SeedData.UserAAccount, CurrentPassword = currentPassword, Password = SeedData.UserAPassword, NameZh = "A2", Manage = "free"
+            });
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var userA = await SeedData.GetUserAsync(_factory, SeedData.UserA);
+            Assert.Equal("A2", userA!.NameZh);
+            Assert.True(new RAG.Authentication.Pbkdf2PasswordHasher().Verify(SeedData.UserAPassword, userA.Password, out _));
         }
 
         // ---------- Chat / ChatLog ----------
