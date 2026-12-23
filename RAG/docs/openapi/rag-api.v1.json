@@ -6223,6 +6223,12 @@
           "account": {
             "type": "string"
           },
+          "currentPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "password": {
             "type": "string"
           },

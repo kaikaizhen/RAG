@@ -64,6 +64,15 @@ namespace RAG.Services
         {
             var user = await GetSelfAsync(dto.ID);
 
+            // 先確認當前密碼，不對就什麼都不改。用 400 而不是 401，前端才不會當成登入過期而登出
+            var currentPassword = string.IsNullOrEmpty(dto.CurrentPassword) ? dto.Password : dto.CurrentPassword;
+            if (!_passwordHasher.Verify(currentPassword, user.Password, out var needsUpgrade))
+                throw new HttpException(HttpStatusCode.BadRequest, "當前密碼不正確");
+
+            // 超過上限的密碼存得進去，但登入時一律驗證失敗，等於把自己鎖在外面
+            if (dto.Password.Length > Pbkdf2PasswordHasher.MaxPasswordLength)
+                throw new HttpException(HttpStatusCode.BadRequest, $"密碼長度不可超過 {Pbkdf2PasswordHasher.MaxPasswordLength} 個字元");
+
             var entity = _mapper.Map<UserCache>(dto);
 
             // 權限相關欄位由伺服器端保留，不接受使用者自行變更
@@ -72,7 +81,8 @@ namespace RAG.Services
 
             // 帳號（自行註冊者即已驗證的信箱）不可經由更新變更
             entity.Account = user.Account;
-            entity.Password = _passwordHasher.Hash(dto.Password);
+            // 沒有換密碼就沿用原本的雜湊；舊版明文或過時的雜湊則趁這次重算
+            entity.Password = dto.Password == currentPassword && !needsUpgrade ? user.Password : _passwordHasher.Hash(dto.Password);
 
             await _userCacheRepo.UpdateAsync(entity);
         }

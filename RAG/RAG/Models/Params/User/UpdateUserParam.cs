@@ -13,7 +13,12 @@
         public required string Account { get; set; }
 
         /// <summary>
-        /// 密碼
+        /// 當前密碼；沒有帶時以 Password 當作當前密碼（只改名稱，不改密碼）
+        /// </summary>
+        public string? CurrentPassword { get; set; }
+
+        /// <summary>
+        /// 密碼；要改密碼時是新密碼，不改時跟當前密碼相同
         /// </summary>
         public required string Password { get; set; }
 
