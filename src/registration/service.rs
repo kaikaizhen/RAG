@@ -26,7 +26,7 @@ use crate::db::{
 const MAX_EMAIL_LENGTH: usize = 254;
 const MAX_NAME_LENGTH: usize = 50;
 /// 與密碼雜湊器的上限一致；超過的密碼之後也無法登入，所以註冊時就擋下。
-const MAX_PASSWORD_LENGTH: usize = 128;
+pub(crate) const MAX_PASSWORD_LENGTH: usize = 128;
 
 pub struct RegistrationService {
     users: Arc<dyn UserRepository>,
